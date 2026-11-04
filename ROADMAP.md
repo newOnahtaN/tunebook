@@ -97,6 +97,11 @@ where it's still played, the recordings and players that made it popular, other 
   attributed to the source sheet, with medium confidence.
 - Next best step: Nate's own knowledge for the identity holds listed under A3 (the VOM camp compositions and the
   class-specific settings), which no outside source could resolve.
+- **Cripple Creek deep pass (Nov 4, 2026): imported and verified.** Expanded its history from 1,293 to 5,674
+  characters and its source list from 3 to 11. Distinguished Reed/Jabbour's Colorado hypothesis from the
+  Virginia namesake tradition, documented early commercial and collected versions, and explained why the
+  source settings' phrasing and cross-tunings are not universal. The independent factual audit cleared the
+  history, summary and recording notes. Exact birthplace and composition date remain unproven.
 
 ### A3. Recordings for every tune, and a well-chosen top recording — M per pass (formerly S3)
 
@@ -130,10 +135,11 @@ Nate's rubric for the top recording:
   direct audio files play inline like Drive files; anything else opens in a new tab. Any can be the top recording
   (`top_media = 'ref:<id>'`). Auto-pick order: Nate's Drive files, then links he added, then research recordings,
   style models first.
-- Coverage (live data, Oct 8 2026, after the deep-enrichment run; research-origin recordings only): 266 of 280
-  tunes have outside recordings (1,704 refs: 358 style, 298 source, 609 band, 175 teaching, 264 other), and 202
-  have a style-model candidate. The other 14 were searched exhaustively and audited, and are held rather than
-  filled by guesswork. Identity holds (no outside source establishes which tune the book means): Lucy Farr's Polka,
+- Coverage (live data, Nov 4 2026, after the Cripple Creek pass; research-origin recordings only): 272 of 288
+  tunes have outside recordings (1,718 refs: 360 style, 300 source, 612 band, 179 teaching, 267 other), and 204
+  have a style-model candidate. Sixteen currently lack outside recordings; this one-tune pass did not re-audit
+  those holds. The Oct 8 exhaustive audit held fourteen rather than filling them by guesswork.
+  That audit's identity holds (no outside source establishes which tune the book means): Lucy Farr's Polka,
   Bea's Waltz, Habas de Montes Torozos, Habas para una Amiga, Two Months Too Soon, Dragon Slayer, Bonaparte
   Crossing the Alps, Bonaparte Crossing the Rhine. Nothing recorded anywhere findable: Back Home, Cedar Paths, Same
   Mistakes, Game of Drones, Reel de la montée des Mille-Îles, Reel du mois de juillet. Nate's own recording or the
@@ -187,6 +193,18 @@ Nate's rubric for the top recording:
   status and manual top selections were unchanged. Stepp remains Retreat's editor-side top recording.
   All four tunes have no core research gaps. No audio/video was played; direct-audio checks loaded metadata
   only. The evidence ledger, independent audit and import receipt remain in session artifacts.
+- **Cripple Creek deep pass (Nov 4, 2026): imported and verified.** Added Tommy Jarrell with Charlie Lowe
+  (banjo) and Earnest East (guitar), circa 1952, as an accompanied historical source; Marion Reece's 1936
+  Lomax/LOC field recording as a disclosed crooked variant with unspecified accompaniment; and David
+  Bragger's full 27:36 bowing lesson. Independent V1-V7 review cleared the additions. Corrected the existing
+  Warren/Cushman performance date to April 29, 2017, distinguished The Mountain Minor's 2020 soundtrack
+  release from its unknown recording date, and documented Haigh's Jarrell/Flatt-and-Scruggs lesson models.
+  The four existing selections remain, including Reed's unchanged style candidate; the tune now has seven
+  research recordings. Bragger/Stefanini's performance remains held for unverified instrument allocation.
+  Owner-API read-back matched every submitted field, without duplicate URLs, and confirmed personal refs,
+  Drive links, tune fields and manual top selection unchanged. The live gaps checks show no core,
+  outside/style-recording or history gaps. Direct MP3 metadata loaded on the site (161.55 and 83.51 seconds);
+  no audio/video was played. Payload, evidence, audit and receipt are retained in session artifacts.
 - **Session-list follow-up (Sep 30, 2026): five references imported and verified.** Added André Brunet's
   Le Coin du balcon with documented fiddle/feet and guitar as a provisional style candidate; the
   Reischman/Hargreaves/Tuttle Salt Spring band recording; Reischman's Itzbin Reel with Chris Thile and
@@ -545,6 +563,13 @@ suggest sessions when Nate travels.
 
 ## Log
 
+- 2026-11-04: Deeper Cripple Creek research and recording run (A2/A3), from Nate's Windows workstation.
+  Imported expanded history and three new research recordings through the signed-in owner API (refs
+  1785-1787); corrected dates/provenance on three existing refs without changing the selections. Independent
+  factual review and exact API read-back cleared the intended changes; personal data, learning status,
+  popularity, Drive links and the manual top selection were unchanged. Updated scoped recording coverage
+  above; the tune has no core or outside/style-recording gaps. Live data changed independently of Git;
+  repository delivery for this run is this roadmap update only, with no application-code changes.
 - 2026-10-30: Folk scenes report (F12). Ten parallel research sessions, two metros each, wrote sourced dossiers and
   event censuses for the 20 largest US metros. Follow-up studies covered community-owned folk buildings, contra in
   2019 vs. 2026 and fiddle contests, alongside Census/ACS, thesession.org and NEA Heritage Fellows data. Result:
