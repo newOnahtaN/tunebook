@@ -154,6 +154,19 @@ button.link{border:0;background:none;padding:0;color:var(--pine);text-decoration
 .interest-toggle[aria-pressed="true"],.interest-mark{color:var(--claret);font-weight:600}
 .interest-toggle[aria-pressed="true"]{border-color:var(--claret)}
 .interest-mark{font-size:12px}
+.upnext-chip{font-size:12px;font-weight:600;color:var(--pine);text-decoration:none;border:1px solid currentColor;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.asked-chip{font-size:12px;font-weight:600;color:var(--claret);white-space:nowrap}
+.askform{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.askform input{font:inherit;font-size:13.5px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:5px 8px;min-width:0;flex:1 1 130px;max-width:240px}
+.askform button,.asked button{font-size:12.5px;padding:4px 9px}
+.asked{list-style:none;margin:0;padding:0}
+.asked li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:2px 0}
+.upnext-chip:hover{background:color-mix(in srgb,var(--pine) 12%,transparent)}
+.dfield.upnext .upn{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dfield.upnext button{font-size:12.5px;padding:4px 9px}
+.dfield.upnext a,.asked a{color:var(--pine)}
+#counts a{color:inherit;text-decoration:none}
+#counts a:hover b{text-decoration:underline}
 [contenteditable]{border-radius:2px;outline:none;cursor:text;min-width:2ch;display:inline-block}
 [contenteditable]:hover{box-shadow:0 0 0 1px var(--line)}
 [contenteditable]:focus{box-shadow:0 0 0 2px var(--pine);background:var(--surface)}
@@ -191,7 +204,7 @@ button.link{border:0;background:none;padding:0;color:var(--pine);text-decoration
 .pop{display:inline-flex;align-items:center;gap:8px}
 .popb{font-size:11px;font-weight:600;letter-spacing:.02em;white-space:nowrap;line-height:16px;padding:0 7px;border:1px solid currentColor;border-radius:9px;text-decoration:none}
 .popb:hover{text-decoration:underline}
-.popb.both{color:var(--pine)} .popb.local{color:var(--claret)} .popb.online{color:var(--muted)} .popb.hearsay{color:var(--sun)} .popb.none{color:var(--muted);border-style:dashed;opacity:.8}
+.popb.both{color:var(--pine)} .popb.local{color:var(--claret)} .popb.online{color:var(--muted)} .popb.hearsay{color:var(--sun)} .popb.requested{color:var(--claret);background:color-mix(in srgb,var(--claret) 12%,transparent)} .popb.none{color:var(--muted);border-style:dashed;opacity:.8}
 .playbtn{border-radius:50%;width:34px;height:34px;padding:0;display:flex;align-items:center;justify-content:center;font-size:14px;flex:none;background:var(--pine);border-color:var(--pine);color:var(--paper)}
 .chev{color:var(--muted);font-size:11px;transition:transform .15s}
 .tcard[data-open="true"] .chev{transform:rotate(180deg)}
@@ -423,6 +436,7 @@ a.btn:hover{border-color:var(--muted)}
     <button class="link hidden" id="signIn" type="button">Sign in</button>
     <span class="whoami hidden" id="whoami"></span>
     <a href="/fiddle/popularity">How popularity works</a>
+    <a class="ed-only hidden" href="/fiddle/queue">Up next</a>
     <a class="rd-only hidden" href="/fiddle/gaps">Data gaps</a>
     <a class="rd-only hidden" href="/fiddle/api/export.md">Download markdown</a>
     <a class="rd-only hidden" href="/fiddle/api/export.json">Download JSON</a>
@@ -459,6 +473,9 @@ import { countsAsHeard } from "/fiddle/hearings.js";
 // Stored numbers: 0, 1, 2 as before; 3 (Played, not maintaining) was added later and is shown between 1 and 2.
 const KNOW = ["Memorized","Played, still learning","Not played yet","Played, not maintaining"];
 const KNOW_ORDER = [0, 1, 3, 2];
+// "Up next": the owner's learning queue (/fiddle/queue), tune ids best first. Only tunes being learned or not played yet.
+const UPNEXT_OK = new Set([1, 2]);
+let upNext = [];
 const GENRE_ORDER = ["Old-time","Contra","English","Irish","Québécois","Gaspé","Scottish","Shetland","Cape Breton","Waltz","Castilian","Camp composition"];
 const API = "/fiddle/api/";
 const PENDING_KEY = "tunebook.pending.v1";
@@ -692,7 +709,7 @@ window.addEventListener("online", () => { if (pending.size) flush(); });
 // ------------------------------------------------------------ rendering
 
 // Popularity from /fiddle/api/data (computed server-side by /fiddle/popularity.js). The badge links to the explainer.
-const POPB = { "local + online":"both", "local":"local", "online":"online", "hearsay":"hearsay", "no data":"none" };
+const POPB = { "requested":"requested", "local + online":"both", "local":"local", "online":"online", "hearsay":"hearsay", "no data":"none" };
 const popOf = t => ((state.popularity || {})[t.id] || {}).score || 0;
 function popCell(t){
   const p = (state.popularity || {})[t.id] || {};
@@ -864,7 +881,7 @@ function render(){
           </div>
           <div class="tcard-meta">
             ${ed("tunes", t.id, "genre", t.genre, "tcard-genre", "Genre")}${genre2Cell(t)}${rtype ? `<span class="rtype" title="From research">${esc(rtype)}</span>` : ""}${heardChip(t, by)}${sessionBadges(t)}
-            ${status}${interest}
+            ${status}${interest}${askedChip(t)}${upNextChip(t)}
           </div>
           <div class="tcard-bottom">${popCell(t)}</div>
         </div>
@@ -875,6 +892,54 @@ function render(){
     </div>`;
   }).join("") : `<p class="empty">No tunes match that${term && activeCount ? ` within your filters. <button type="button" class="link" data-act="searchall">Search every tune instead</button>` : ". Clear the search or filters to see them all."}</p>`;
   counts(); for (const id of expanded) loadDetail(id);
+}
+
+// "Asked to learn": people who asked Nate to learn a tune. Signed-in only; the public just sees the "requested" 10.
+const askedOf = t => (state.requests || []).filter(r => r.tune_id === t.id);
+function askedChip(t){
+  const names = askedOf(t).map(r => r.person);
+  return names.length ? `<span class="asked-chip">Asked by ${esc(names.join(" and "))}</span>` : "";
+}
+function askedField(t, E){
+  const list = askedOf(t);
+  if (!E && !list.length) return "";
+  const items = list.map(r => `<li><span>${esc(r.person)}</span>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">their recording</a>` : ""}${r.note ? `<small>${esc(r.note)}</small>` : ""}${E ? `<button type="button" data-unask="${r.id}" aria-label="Remove ${esc(r.person)}'s request">Remove</button>` : ""}</li>`).join("");
+  const people = [...new Set((state.requests || []).map(r => r.person))].sort();
+  return `<div class="dfield"><span class="lbl">Asked to learn</span>${items ? `<ul class="asked">${items}</ul>` : ""}${E ? `<form class="askform" data-ask="${t.id}">
+      <input name="person" list="askPeople" required maxlength="80" placeholder="Who asked?" aria-label="Who asked you to learn ${esc(t.name)}?" autocomplete="off">
+      <input name="url" type="url" placeholder="Their link (optional)" aria-label="Link they sent">
+      <button>Add request</button><datalist id="askPeople">${people.map(p => `<option value="${esc(p)}">`).join("")}</datalist></form>` : ""}</div>`;
+}
+// The server answers with the tune, its requests, its new score and the Up next order, so one redraw shows it all.
+function applyRequest(id, r){
+  state.requests = (state.requests || []).filter(x => x.tune_id !== id).concat(r.requests);
+  if (r.popularity) state.popularity = { ...state.popularity, [id]: r.popularity };
+  upNext = r.order;
+  if (r.tune) mergeRow("tunes", r.tune);
+  render();
+}
+function upNextChip(t){
+  const i = state.editor ? upNext.indexOf(t.id) : -1;
+  return i < 0 ? "" : `<a class="upnext-chip" href="/fiddle/queue" title="Number ${i + 1} on your Up next list">Up next #${i + 1}</a>`;
+}
+function upNextField(t){
+  const i = upNext.indexOf(t.id);
+  return `<div class="dfield upnext"><span class="lbl">Up next</span><div class="upn">${i < 0
+    ? `<button type="button" data-upnext="${t.id}">Add to Up next</button>`
+    : `<span>Number ${i + 1} of ${upNext.length}</span><button type="button" data-upnext="${t.id}">Take off the list</button><a href="/fiddle/queue">Reorder</a>`}</div></div>`;
+}
+// A tune memorized or set aside leaves Up next (the server drops it when the status saves). Undo puts both back.
+function leaveUpNext(row, before){
+  if (!row || UPNEXT_OK.has(row.status) || !upNext.includes(row.id)) return;
+  const was = upNext.slice();
+  upNext = upNext.filter(x => x !== row.id);
+  render();
+  toast(`Took “${row.name}” off Up next.`, "Undo", async () => {
+    pending.delete(`tunes:${row.id}:status`); storePending();
+    await call("PATCH", `tunes/${row.id}`, { field: "status", value: before });
+    await call("PUT", "queue", { order: was });
+    await reload();
+  });
 }
 
 function detailHtml(t, E){
@@ -890,6 +955,8 @@ function detailHtml(t, E){
     ${myLinks(t)}
     ${researchBlock(t, E)}
     ${sessionBlock(t)}
+    ${R ? askedField(t, E) : ""}
+    ${E && (UPNEXT_OK.has(t.status) || upNext.includes(t.id)) ? upNextField(t) : ""}
     ${E ? `<div class="ddel"><button type="button" class="${confirmingDelete.has(t.id) ? "confirm" : ""}" data-del="${t.id}">${confirmingDelete.has(t.id) ? "Tap again to delete" : "Delete tune"}</button></div>` : ""}
   </div>`;
 }
@@ -915,7 +982,7 @@ function counts(){
      <li><b>${c[1]}</b> played, still learning</li>
      <li><b>${c[3]}</b> played, not maintaining</li>
      <li><b>${c[2]}</b> not played yet</li>
-     <li><b>${state.open.length}</b> still unidentified</li>`;
+     <li><b>${state.open.length}</b> still unidentified</li>${state.editor ? `<li><a href="/fiddle/queue" title="Your learning queue"><b>${upNext.length}</b> up next</a></li>` : ""}`;
 }
 
 // Two kinds of signed-in people: the editor (reads and writes) and invited viewers (read everything, change nothing).
@@ -1125,6 +1192,7 @@ function renderAll(){ indexMedia(); indexHearings(); indexResearch(); applyDetai
 async function reload(){
   const d = await call("GET", "data");
   state = Object.assign({ viewer:false, editingEnabled:false, googleClientId:null, working_notes:"", media:[], links:[], drive:null, occasions:[], hearings:[], research:[], refs:[] }, d);
+  upNext = state.editor ? ((await call("GET", "queue").catch(() => null))?.order || []) : [];
   // re-apply unsaved local edits on top of server data
   for (const p of pending.values()){
     const list = p.tbl === "tunes" ? state.tunes : state.open;
@@ -1148,13 +1216,27 @@ rowsEl.addEventListener("input", e => {
   if (field === "genre" || field === "genres2" || field === "name") reorderNeeded = true;
   queueSave(tbl, +id, field, value);
 });
+rowsEl.addEventListener("submit", async e => {
+  const f = e.target.closest("[data-ask]");
+  if (!f) return;
+  e.preventDefault();
+  const id = +f.dataset.ask, person = f.elements.person.value.trim(), url = f.elements.url.value.trim();
+  if (!person) return;
+  const b = f.querySelector("button"); b.disabled = true;
+  try {
+    applyRequest(id, await call("POST", "requests", { tune_id: id, person, url }));
+    toast(`Added ${person}’s request. It’s starred, a 10, and at the top of Up next.`);
+  } catch (err) { b.disabled = false; toast("Couldn't add it: " + err.message); }
+});
 rowsEl.addEventListener("change", e => {
   const el = e.target;
   if (el.tagName !== "SELECT") return;
   const { tbl, id, field } = el.dataset;
   const value = Number(el.value);
   const row = state.tunes.find(t => t.id === +id);
+  const before = row ? row[field] : undefined;
   if (row) row[field] = value;
+  if (field === "status" && tbl === "tunes") leaveUpNext(row, before);
   if (field === "common"){ const b = el.closest(".bars"); b.querySelectorAll("i").forEach((i, n) => i.classList.toggle("on", n < value)); }
   queueSave(tbl, +id, field, value, 0);
   counts();
@@ -1435,6 +1517,24 @@ async function setLink(mediaIds, tuneId, linked){
 }
 
 rowsEl.addEventListener("click", async e => {
+  const unask = e.target.closest("[data-unask]");
+  if (unask && state.editor){
+    const was = (state.requests || []).find(r => r.id === +unask.dataset.unask);
+    try {
+      applyRequest(was.tune_id, await call("DELETE", `requests/${was.id}`));
+      toast(`Removed ${was.person}’s request.`, "Undo", async () => applyRequest(was.tune_id, await call("POST", "requests", was)));
+    } catch (err) { toast("Couldn't remove it: " + err.message); }
+    return;
+  }
+  const upn = e.target.closest("[data-upnext]");
+  if (upn && state.editor){
+    const id = +upn.dataset.upnext, prev = upNext.slice();
+    upNext = upNext.includes(id) ? upNext.filter(x => x !== id) : upNext.concat(id);
+    render();
+    try { upNext = (await call("PUT", "queue", { order: upNext })).order; render(); }
+    catch (err) { upNext = prev; render(); toast("Couldn't update Up next: " + err.message); }
+    return;
+  }
   const interest = e.target.closest("[data-interest]");
   if (interest && state.editor){
     const t = state.tunes.find(t => t.id === +interest.dataset.interest);
@@ -1859,6 +1959,15 @@ highInterestOnlyEl.addEventListener("change", render);
   try { await reload(); loadSearchIndex(); }
   catch (e) { rowsEl.innerHTML = `<p class="empty">Couldn't load the tune book: ${esc(e.message)}</p>`; return; }
   if (state.editor && pending.size) flush();
+  // /fiddle?tune=<id> (links from the Up next page): find that tune, whatever the filters, and open it.
+  const tq = Number(new URLSearchParams(location.search).get("tune"));
+  const tt = tq ? state.tunes.find(t => t.id === tq) : null;
+  if (tt){
+    history.replaceState(null, "", location.pathname + location.hash);
+    q.value = tt.name; document.querySelector('input[name="scope"][value="all"]').checked = true;
+    expanded.add(tt.id); render();
+    setTimeout(() => document.querySelector(`[data-row="${tt.id}"]`)?.scrollIntoView({ block: "center" }), 100);
+  }
 })();
 </script>
 </body>
