@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Practice · Tune Book</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Same parchment palette as the tune book. */
+:root{
+  --paper:#F1E7D2; --surface:#F8F0DE; --line:#D9C7A2;
+  --ink:#2C2013; --muted:#7C6C50;
+  --claret:#7C3138; --pine:#3E6B4A; --sun:#BD8A34; --warn:#9C4A22;
+  --radius:5px;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#18120B; --surface:#241B10; --line:#42311D;
+    --ink:#EBDCBB; --muted:#AB967A;
+    --claret:#E08A6B; --pine:#8FBE93; --sun:#E7B75B; --warn:#E39A6B;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#18120B; --surface:#241B10; --line:#42311D;
+  --ink:#EBDCBB; --muted:#AB967A;
+  --claret:#E08A6B; --pine:#8FBE93; --sun:#E7B75B; --warn:#E39A6B;
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-text-size-adjust:100%;padding-top:env(safe-area-inset-top,0px)}
+main{max-width:620px;margin:0 auto;padding:18px 16px calc(120px + env(safe-area-inset-bottom,0px))}
+a{color:var(--pine)}
+.back{font-size:14px}
+h1{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:30px;letter-spacing:-.015em;line-height:1.05;margin:10px 0 12px}
+h2{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:21px;margin:36px 0 6px}
+.empty{color:var(--muted);padding:14px 2px}
+button,.btn{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:7px 12px;cursor:pointer;min-height:38px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover,.btn:hover{border-color:var(--muted)}
+button.primary{background:var(--pine);border-color:var(--pine);color:var(--paper);font-weight:600}
+button.link{background:none;border:0;padding:0;min-height:0;color:var(--pine);text-decoration:underline}
+:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
+.lanes{display:flex;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--surface);margin-bottom:14px}
+.lanes button{flex:1 1 0;border:0;background:none;border-radius:999px;font-size:13.5px;min-height:34px;padding:4px 6px;white-space:nowrap;color:var(--muted)}
+.lanes button[aria-pressed="true"]{background:var(--ink);color:var(--paper);font-weight:500}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px 20px 20px;box-shadow:0 2px 14px rgba(0,0,0,.06);
+  min-height:330px;display:flex;flex-direction:column;touch-action:pan-y;transition:transform .18s ease,opacity .18s ease}
+.card.gone{transform:translateX(-60px);opacity:0}
+.card.done{transform:translateY(-30px);opacity:0}
+@media (prefers-reduced-motion:reduce){.card{transition:none}}
+.kind{font-size:12.5px;font-weight:600;color:var(--pine)}
+.kind[data-l="new"]{color:var(--claret)} .kind[data-l="learning"]{color:var(--sun)}
+.name{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:clamp(30px,8.5vw,42px);line-height:1.08;letter-spacing:-.015em;margin:8px 0 6px;overflow-wrap:anywhere}
+.what{color:var(--muted);margin:0}
+.why{margin:12px 0 0;font-size:14px}
+.why b{color:var(--claret);font-weight:600}
+.back-of{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+.key{font-size:22px;font-weight:600;margin:0 0 2px}
+.fact{margin:8px 0 0}
+.fact small{display:block;color:var(--muted);font-size:12.5px}
+.recs{list-style:none;margin:14px 0 0;padding:0}
+.recs li{display:flex;align-items:center;gap:10px;padding:5px 0;flex-wrap:wrap}
+.recs li span{flex:1 1 0;min-width:140px;font-size:14px;overflow-wrap:anywhere}
+.recs small{color:var(--muted);display:block}
+.recs button,.recs .btn{min-width:76px;font-size:13.5px}
+.recs audio{flex:1 0 100%;width:100%;height:40px}
+.recs iframe{flex:1 0 100%;width:100%;aspect-ratio:16/9;border:0;border-radius:var(--radius)}
+.show{margin-top:auto;padding-top:20px}
+.show button{width:100%;min-height:52px;border-style:dashed;background:none;color:var(--muted)}
+.more{display:flex;flex-wrap:wrap;gap:6px 16px;margin:14px 2px 0;font-size:13.5px}
+.dock{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));z-index:5}
+.dock div{max-width:588px;margin:0 auto;display:grid;grid-template-columns:1fr 1.6fr;gap:10px}
+.dock button{min-height:52px;font-size:16px;border-radius:10px}
+.today{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.today li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:9px 2px;border-bottom:1px solid var(--line);align-items:center}
+.today a{font-weight:600;color:var(--ink);text-decoration:none}
+.today input{grid-column:1/-1;font:inherit;font-size:16px;color:var(--ink);background:none;border:0;border-bottom:1px dashed var(--line);padding:4px 0;width:100%}
+.today input::placeholder{color:var(--muted);opacity:.85}
+.toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);
+  padding:10px 14px;border-radius:8px;font-size:14px;display:flex;gap:14px;align-items:center;z-index:20;width:max-content;max-width:calc(100vw - 32px);box-shadow:0 4px 20px rgba(0,0,0,.2)}
+.toast button{background:none;border:0;color:var(--paper);text-decoration:underline;padding:0;font-size:14px;min-height:0;white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="/fiddle">&larr; Tune book</a> &nbsp;·&nbsp; <a class="back" href="/fiddle/queue">Up next</a>
+  <h1>Practice</h1>
+  <div id="app"><p class="empty">Shuffling the tunes…</p></div>
+</main>
+<p class="sr" id="live" aria-live="polite"></p>
+
+<script type="module">
+// Practice cards (F3 in ROADMAP.md). Which card comes next is decided in practice.js; this file draws it.
+import { buildDeck, laneOf, restOf, familyOf, ago, daysBetween, LANES } from "/fiddle/practice.js";
+
+const API = "/fiddle/api/";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
+const pad = n => String(n).padStart(2, "0");
+const localDay = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const LANE_NAME = { mix:"Mix", know:"Keep up", learning:"Learning", new:"New" };
+const KIND = { know:"You know this one", learning:"You\u2019re learning this", new:"Something new" };
+const store = { get(k, d){ try { return JSON.parse(localStorage.getItem("practice:" + k)) ?? d; } catch (e) { return d; } },
+  set(k, v){ try { localStorage.setItem("practice:" + k, JSON.stringify(v)); } catch (e) {} } };
+
+let data = null, log = [], queue = [], today = localDay();
+let lane = store.get("lane", "mix"); if (!LANE_NAME[lane]) lane = "mix";
+let deck = [], resting = {}, card = null, shown = false, recent = [], turn = 0, busy = false;
+let R = new Map(), asked = new Map();
+// Skipping keeps nothing on the server. This only stops a reload from dealing the same card again today.
+const savedSkips = store.get("skips", {});
+let skips = new Set(savedSkips.day === today ? savedSkips.ids : []);
+
+async function api(method, path, body){
+  const opts = { method, credentials:"same-origin", headers:{} };
+  if (body !== undefined){ opts.headers["content-type"] = "application/json"; opts.body = JSON.stringify(body); }
+  for (let attempt = 0; ; attempt++){
+    let res;
+    try { res = await fetch(API + path, opts); }
+    catch (e) { if (attempt < 2){ await new Promise(r => setTimeout(r, 800)); continue; } throw new Error("You\u2019re offline or the server can\u2019t be reached."); }
+    if (res.status >= 500 && attempt < 2){ await new Promise(r => setTimeout(r, 800)); continue; }
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || ("Error " + res.status));
+    return out;
+  }
+}
+
+async function load(){
+  data = await api("GET", "data");
+  if (!data.editor){
+    $("app").innerHTML = `<p class="empty">Practice cards are just for Nate. ${data.viewer ? "" : `<a href="/fiddle">Sign in on the tune book</a> to use them.`}</p>`;
+    return;
+  }
+  const [p, q] = await Promise.all([api("GET", "practice"), api("GET", "queue")]);
+  log = p.log; queue = q.order;
+  R = new Map((data.research || []).map(r => [r.tune_id, r]));
+  for (const r of data.requests || []) asked.set(r.tune_id, [...(asked.get(r.tune_id) || []), r.person]);
+  deal();
+}
+
+const tuneById = id => data.tunes.find(t => t.id === id);
+const rowsOf = id => log.filter(r => r.tune_id === id);
+function deal(){
+  const d = buildDeck(data.tunes, { lane, log, today, popularity: data.popularity, queue, skip: skips, recent, turn });
+  deck = d.cards; resting = d.resting; card = deck[0] || null; shown = false;
+  render();
+}
+
+// ------------------------------------------------------------ drawing
+
+function why(t){
+  const l = laneOf(t), out = [], p = (data.popularity || {})[t.id], at = queue.indexOf(t.id), { last, plays } = restOf(t, rowsOf(t.id));
+  if (asked.has(t.id)) out.push(`<b>Asked for by ${esc(asked.get(t.id).join(" and "))}</b>`);
+  else if (t.high_interest) out.push(`<b>\u2605 High interest</b>`);
+  if (at >= 0) out.push(`number ${at + 1} on Up next`);
+  if (p?.score) out.push(`popularity ${p.score}`);
+  if (last) out.push(`last played ${ago(last, today)}`);
+  else if (l !== "new") out.push("not logged here yet");
+  return out.join(" \u00b7 ");
+}
+
+const youtubeId = u => (String(u).match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/) || [])[1];
+const CAT = { source:0, style:1, teaching:2, band:3 };
+function recordings(t){
+  const media = new Map(data.media.map(m => [m.id, m])), out = [], seen = new Set();
+  const mine = data.links.filter(l => l[1] === t.id).map(l => media.get(l[0])).filter(m => m && !m.ignored);
+  const copies = new Set(mine.map(m => m.audio_id));
+  for (const m of mine){
+    if (m.kind === "pdf" || copies.has(m.id)) continue;
+    const a = m.kind === "video" ? media.get(m.audio_id) : m;
+    if (!a || seen.has(a.name + a.size)) continue;
+    seen.add(a.name + a.size);
+    out.push({ top: t.top_media === m.id || t.top_media === a.id, label: m.name.replace(/\.[a-z0-9]{2,4}$/i, ""), sub: "Your Drive",
+      audio: `${API}media/${a.id}/${data.mediaToken}/${encodeURIComponent(a.name)}` });
+  }
+  const refs = data.refs.filter(f => f.tune_id === t.id && f.kind === "recording")
+    .sort((a, b) => (a.origin === "mine" ? 0 : 1) - (b.origin === "mine" ? 0 : 1) || (CAT[a.category] ?? 9) - (CAT[b.category] ?? 9));
+  for (const f of refs) out.push({ top: t.top_media === "ref:" + f.id, label: f.title || f.url, sub: f.performer, yt: youtubeId(f.url), url: f.url });
+  const sheets = mine.filter(m => m.kind === "pdf").filter(m => !seen.has(m.name) && seen.add(m.name));
+  return { recs: out.sort((a, b) => b.top - a.top).slice(0, 4), sheets: sheets.slice(0, 2) };
+}
+
+function backHtml(t){
+  const r = R.get(t.id) || {}, { recs, sheets } = recordings(t), prev = rowsOf(t.id).filter(x => x.note).pop();
+  return `<div class="back-of">
+    <p class="key">${esc(t.key && t.key !== "?" ? t.key : "Key not known")}${t.form && !/^\??$/.test(t.form) ? ` <span class="what">${esc(t.form)}</span>` : ""}</p>
+    ${prev ? `<p class="fact"><small>You wrote ${esc(ago(prev.day, today))}</small>${esc(prev.note)}</p>` : ""}
+    ${t.notes ? `<p class="fact"><small>Your note</small>${esc(t.notes)}</p>` : ""}
+    ${r.summary ? `<p class="fact"><small>From research</small>${esc(r.summary)}</p>` : ""}
+    <ul class="recs">${recs.map((x, i) => `<li>${x.audio || x.yt ? `<button type="button" data-play="${i}">Play</button>` : `<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Open</a>`}<span>${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span></li>`).join("")}
+      ${sheets.map(m => `<li><a class="btn" href="${esc(m.url)}" target="_blank" rel="noopener">Open</a><span>${esc(m.name)}<small>Sheet music</small></span></li>`).join("")}</ul></div>`;
+}
+
+function render(){
+  const counts = Object.fromEntries(["mix", ...LANES].map(l => [l, buildDeck(data.tunes, { lane: l, log, today, popularity: data.popularity, queue, skip: skips }).cards.length]));
+  const tabs = `<div class="lanes" role="group" aria-label="Which tunes">${["mix", "know", "learning", "new"].map(l =>
+    `<button type="button" data-lane="${l}" aria-pressed="${l === lane}">${LANE_NAME[l]}</button>`).join("")}</div>`;
+  let body, dock = "";
+  if (card){
+    const t = card, l = laneOf(t), open = shown || l === "new", type = (R.get(t.id) || {}).type;
+    body = `<article class="card" id="card" aria-label="${esc(t.name)}">
+      <span class="kind" data-l="${l}">${KIND[l]}</span>
+      <h2 class="name" style="margin-top:8px">${esc(t.name)}</h2>
+      <p class="what">${esc([t.genre, type].filter(Boolean).join(" "))}</p>
+      <p class="why">${why(t)}</p>
+      ${open ? backHtml(t) : `<div class="show"><button type="button" data-act="show">${l === "know" ? "How does it start? What key? Tap to check" : "Show key, notes and recordings"}</button></div>`}
+    </article>
+    <div class="more">${l === "know" ? `<button type="button" class="link" data-to="1">It\u2019s slipped, move to learning</button><button type="button" class="link" data-to="3">Stop keeping it up</button>`
+      : l === "learning" ? `<button type="button" class="link" data-to="0">I\u2019ve got it memorized</button>`
+      : `<button type="button" class="link" data-to="0">I already know it</button>`}<a href="/fiddle?tune=${t.id}">Open in tune book</a></div>`;
+    dock = `<div class="dock"><div><button type="button" data-act="skip">Skip</button><button type="button" class="primary" data-act="yes">${l === "new" ? "Start learning it" : "Played it"}</button></div></div>`;
+  } else {
+    const rest = (lane === "mix" ? LANES : [lane]).flatMap(l => resting[l] || []).length;
+    body = `<div class="card" style="justify-content:center;text-align:center"><p class="name" style="font-size:28px">${lane === "learning" && !rest && !skips.size ? "Nothing in progress" : "That\u2019s all of them"}</p>
+      <p class="what">${skips.size ? "The ones you skipped are still here if you want them." : rest ? `${rest} tune${rest === 1 ? " is" : "s are"} resting after you played ${rest === 1 ? "it" : "them"}.` : lane === "learning" ? "Pick something from New to start on." : ""}</p>
+      ${skips.size ? `<p><button type="button" class="primary" data-act="again">Go through the skipped ones</button></p>` : lane !== "new" && counts.new ? `<p><button type="button" class="primary" data-lane="new">Find a new tune</button></p>` : ""}</div>`;
+  }
+  const done = log.filter(r => r.day === today);
+  $("app").innerHTML = tabs + body + (done.length ? `<h2 id="todayh">Today</h2><ul class="today">${done.slice().reverse().map(r => { const t = tuneById(r.tune_id); return t ? `<li>
+      <a href="/fiddle?tune=${t.id}">${esc(t.name)}</a><button type="button" class="link" data-unlog="${r.id}">Remove</button>
+      <input data-note="${r.tune_id}" value="${esc(r.note)}" maxlength="1000" placeholder="How did it go? (optional)" aria-label="Note on playing ${esc(t.name)} today"></li>` : ""; }).join("")}</ul>` : "") + dock;
+}
+
+// ------------------------------------------------------------ doing
+
+// Slides the card away, then shows the next one from the top.
+async function next(cls){
+  $("card")?.classList.add(cls);
+  recent = [...recent, familyOf(card)].slice(-2); turn++;
+  await new Promise(r => setTimeout(r, matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 170));
+  deal();
+  scrollTo({ top: 0 });
+  if (card) $("live").textContent = card.name;
+}
+function saveSkips(){ store.set("skips", { day: today, ids: [...skips] }); }
+
+async function skip(){
+  if (busy || !card) return;
+  busy = true;
+  const id = card.id;
+  skips.add(id); saveSkips();
+  await next("gone");
+  busy = false;
+  toast("Skipped.", ["Go back", () => { skips.delete(id); saveSkips(); showCard(id); }]);
+}
+// Puts one particular card back in front.
+function showCard(id){ turn = Math.max(0, turn - 1); recent.pop(); deal(); const t = tuneById(id); if (t && laneOf(t)){ card = t; render(); } }
+
+async function setStatus(t, status){
+  const row = await api("PATCH", `tunes/${t.id}`, { field:"status", value:status });
+  Object.assign(t, row);
+  queue = (await api("GET", "queue")).order;   // memorized or set-aside tunes leave Up next
+}
+async function played(t){
+  const row = await api("POST", "practice", { tune_id: t.id, day: today });
+  log = log.filter(r => r.id !== row.id).concat(row);
+  return row;
+}
+async function unlog(id){ await api("DELETE", `practice/${id}`); log = log.filter(r => r.id !== id); }
+
+async function act(fn){
+  if (busy || !card) return;
+  busy = true;
+  document.querySelectorAll(".dock button,.more button").forEach(b => b.disabled = true);
+  try { await fn(card); } catch (e) { render(); toast("That didn\u2019t save: " + e.message); }
+  busy = false;
+}
+const yes = () => act(async t => {
+  if (laneOf(t) === "new") return moveTo(t, 1);
+  const row = await played(t), { due } = restOf(t, rowsOf(t.id));
+  const n = daysBetween(today, due);
+  await next("done");
+  toast(`Nice. ${t.name} is back in ${n === 1 ? "a day" : n < 30 ? n + " days" : "about " + Math.round(n / 30.4) + " month" + (n < 46 ? "" : "s")}.`,
+    ["Add a note", () => { const i = document.querySelector(`[data-note="${t.id}"]`); i?.scrollIntoView({ block:"center" }); i?.focus(); }],
+    ["Undo", async () => { await unlog(row.id); showCard(t.id); }]);
+});
+async function moveTo(t, status){
+  const was = t.status, order = queue.slice();
+  await setStatus(t, status);
+  await next("done");
+  toast({ 0:`${t.name} is memorized. It\u2019ll come around in Keep up.`, 1:`${t.name} is in Learning now.`, 3:`${t.name} won\u2019t come up here any more.` }[status],
+    ["Undo", async () => { await setStatus(t, was); if (order.includes(t.id) && !queue.includes(t.id)) queue = (await api("PUT", "queue", { order })).order; showCard(t.id); }]);
+}
+
+function play(btn, x){
+  const li = btn.closest("li"), on = li.querySelector("audio,iframe");
+  document.querySelectorAll(".recs audio,.recs iframe").forEach(el => el.remove());
+  document.querySelectorAll("[data-play]").forEach(b => b.textContent = "Play");
+  if (on) return;
+  let el;
+  if (x.audio){ el = document.createElement("audio"); el.controls = true; el.autoplay = true; el.src = x.audio; el.onerror = () => toast("Couldn\u2019t play that recording."); }
+  else { el = document.createElement("iframe"); el.allow = "autoplay; encrypted-media; picture-in-picture"; el.allowFullscreen = true; el.title = x.label;
+    el.src = `https://www.youtube-nocookie.com/embed/${x.yt}?autoplay=1&rel=0`; }
+  li.appendChild(el); btn.textContent = "Stop";
+}
+
+const app = $("app");
+app.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (d.lane){ lane = d.lane; store.set("lane", lane); deal(); }
+  else if (d.act === "show"){ shown = true; render(); }
+  else if (d.act === "skip") skip();
+  else if (d.act === "yes") yes();
+  else if (d.act === "again"){ skips.clear(); saveSkips(); deal(); }
+  else if (d.to) act(t => moveTo(t, +d.to));
+  else if (d.play) play(b, recordings(card).recs[+d.play]);
+  else if (d.unlog){ try { await unlog(+d.unlog); const keep = card, s = shown; deal(); if (keep){ card = keep; shown = s; render(); } } catch (err) { toast("That didn\u2019t save: " + err.message); } }
+});
+app.addEventListener("change", async e => {
+  const i = e.target.closest("[data-note]"); if (!i) return;
+  try { const row = await api("POST", "practice", { tune_id: +i.dataset.note, day: today, note: i.value }); log = log.map(r => r.id === row.id ? row : r); toast("Note saved."); }
+  catch (err) { toast("That note didn\u2019t save: " + err.message); }
+});
+app.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("[data-note]")) e.target.blur(); });
+// Keyboard: space shows the back, right arrow skips, P logs it.
+addEventListener("keydown", e => {
+  if (!card || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input,button,a,audio")) return;
+  if (e.key === " " && !shown && laneOf(card) !== "new"){ e.preventDefault(); shown = true; render(); }
+  else if (e.key === "ArrowRight") skip();
+  else if (e.key === "p" || e.key === "P") yes();
+});
+// Swipe the card left to skip.
+let sx = null, sy = 0;
+app.addEventListener("touchstart", e => { const c = e.target.closest("#card"); sx = c && !e.target.closest("audio,iframe") ? e.touches[0].clientX : null; sy = e.touches[0].clientY; }, { passive:true });
+app.addEventListener("touchmove", e => { if (sx === null) return; const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+  if (Math.abs(dx) > Math.abs(dy) && dx < 0 && $("card")){ $("card").style.transition = "none"; $("card").style.transform = `translateX(${dx}px)`; } }, { passive:true });
+app.addEventListener("touchend", e => { if (sx === null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+  const c = $("card"); if (!c) return; c.style.transition = ""; c.style.transform = "";
+  if (dx < -80 && Math.abs(dx) > 1.5 * Math.abs(dy)) skip(); });
+// Left open overnight: start the new day when it comes back into view.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && data?.editor && localDay() !== today){ today = localDay(); skips = new Set(); saveSkips(); deal(); } });
+
+let toastTimer = null;
+function toast(msg, ...actions){
+  document.querySelector(".toast")?.remove();
+  const t = document.createElement("div");
+  t.className = "toast"; t.setAttribute("role", "status");
+  t.innerHTML = `<span>${esc(msg)}</span>`;
+  for (const [label, fn] of actions){ const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    b.onclick = async () => { t.remove(); try { await fn(); } catch (e) { toast("That didn\u2019t work: " + e.message); } }; t.appendChild(b); }
+  document.body.appendChild(t);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 6000);
+}
+
+load().catch(e => { $("app").innerHTML = `<p class="empty">Couldn\u2019t load your tunes: ${esc(e.message)}</p>`; });
+</script>
+</body>
+</html>
