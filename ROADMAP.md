@@ -535,6 +535,27 @@ Sep 27 sweep in the log). A single list on the gaps page — grouped by what kin
 confirm by ear; ask Sarah or Hayden directly; check a file or notation he has) — would put everything in one place
 he can clear from his phone, instead of it living in notes he'd have to already know to look for.
 
+### F13. Up next: Nate's learning queue — `shipped` (Nov 7 2026) · S
+
+A ranked list of the tunes Nate means to learn soon, on its own owner-only page at `/fiddle/queue`
+(`public/fiddle/queue.html`). Only tunes being learned or not played yet can be on it; it is not a new status.
+Reorder by dragging the handle, typing a position number, or the send-to-top / send-to-bottom buttons; add tunes
+from a searchable list (learning, not played yet or high interest), take them off with Undo. On the tune book the
+editor sees an "Up next #n" chip on queued cards, an Add/Take off control in each card's detail, an "up next"
+count in the stats line and a footer link. Marking a queued tune Memorized or Played, not maintaining drops it
+from the list automatically, with an Undo toast that restores both the status and the position (Nate's choice).
+Storage is one JSON list in `meta` (`queue`), read and replaced through `GET`/`PUT /fiddle/api/queue`; viewers and
+visitors can't see it, and it's not in `/data` or the backups. Not to be confused with "Up next: requests Nate has
+queued" at the top of this file, which is a to-do list for sessions. Possible next steps: let F3's practice mode
+start from this list, or show the top few on the main page.
+
+### F14. Asked to learn — `shipped` (Dec 23 2026) · S
+
+When someone asks Nate to learn a tune, adding their name to its card stars it, sets its popularity to 10 (badge
+"requested") and moves it to the top of Up next, unless he already knows it. Several people can ask for one tune; the 10
+lasts until the last request is removed, while the star and the place in Up next stay. Signed-in people see "Asked by
+..." on the tune book and on Up next; the public sees only the badge. Stored in `requests`, included in backups.
+
 ### F7. Scheduled enrichment runs — `idea` · M
 
 A weekly scheduled session that checks /fiddle/gaps and fills core gaps without Nate asking. Needs a way for an
@@ -563,6 +584,20 @@ suggest sessions when Nate travels.
 
 ## Log
 
+- 2026-12-23: Asked to learn (F14), with tests that run the real SQL (`test/helpers.mjs`). Made Drive file matching
+  about 15 times cheaper (`src/media.js`): it renormalized the tune-type words on every comparison, which pushed scans
+  over the Workers CPU limit, so no scan had finished since Nov 14 and signed-in page loads failed after each attempt.
+  Added five requested tunes with research (296 The Soup Dragon, 297 The Sleeping Tune, 298 Pressed for Time,
+  299 Red Prairie Dawn, 300 Coal Harbor Bend). Merged the duplicate 294 Cutting Bracken into 93 Cutting Ferns.
+- 2026-12-13: Second Northwest Scottish Fiddlers meeting logged: All the Rage (now "Played, still learning") and a new
+  tune, 295 Cutty's Wedding, with research.
+- 2026-11-08: Nate's first Northwest Scottish Fiddlers meeting (A2-A4). Logged the occasion with Calliope House,
+  The Lounge Bar, Willafjord and Jock Broon's 70th; Ashokan Farewell moved to Memorized. Added and enriched
+  292 The Lounge Bar and 293 Jock Broon's 70th through the owner API.
+- 2026-11-07: Up next learning queue (F13), at Nate's request: a separate owner-only page to rank the tunes he
+  intends to learn soon, with drag and drop, send to top/bottom and send to a row number. Worker routes
+  `GET`/`PUT /fiddle/api/queue` (stored in `meta`), automatic removal when a tune is memorized, set aside or
+  deleted, five new tests, and editor-only chips, controls and a deep link (`/fiddle?tune=<id>`) on the tune book.
 - 2026-11-04: Deeper Cripple Creek research and recording run (A2/A3), from Nate's Windows workstation.
   Imported expanded history and three new research recordings through the signed-in owner API (refs
   1785-1787); corrected dates/provenance on three existing refs without changing the selections. Independent

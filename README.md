@@ -9,6 +9,15 @@ Nate's fiddle tune book, served at <https://nategrimwood.com/fiddle>.
   for each tune (no type, no traditions, no region, no recordings, and so on). Gap information is kept off the main
   page on purpose. `public/fiddle/vocab.js` holds the shared genre tree, tune-type definitions and style-tag
   vocabulary used by both pages.
+- `public/fiddle/queue.html` (at `/fiddle/queue`) is Nate's "Up next" list: the tunes he means to learn soon, in
+  order. Owner only: it reads and replaces one JSON list through `GET`/`PUT /fiddle/api/queue` (kept in `meta`,
+  never in `/data` or the backups). Only tunes being learned or not played yet can be queued, and the worker drops
+  a tune from the list when its status becomes Memorized or Played, not maintaining, or when it is deleted.
+  `/fiddle?tune=<id>` opens the tune book on one tune.
+- "Asked to learn" (the `requests` table): when someone asks Nate to learn a tune, add their name on the tune's card
+  or with `POST /fiddle/api/requests` `{ tune_id, person, url, note }`. That stars the tune, sets its popularity to 10
+  (badge "requested") and puts it at the top of Up next; `DELETE /fiddle/api/requests/:id` takes the 10 back. Names
+  reach signed-in people only: the public sees the badge, so never put a name in popularity evidence or this repo.
 - `public/fiddle/hearings.js` shares the "heard" rule between the main page and Markdown exports: lessons and
   classes are logged, but only non-teaching encounters count as heard. "First encounter"/"From" and the gaps
   page's "No encounter logged" check still include lessons and classes; the JSON export retains the complete log.
