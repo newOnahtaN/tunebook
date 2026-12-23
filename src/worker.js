@@ -176,6 +176,10 @@ async function initDb(env) {
     db.prepare(`CREATE TABLE IF NOT EXISTS requests (
       id INTEGER PRIMARY KEY AUTOINCREMENT, tune_id INTEGER NOT NULL, person TEXT NOT NULL, url TEXT NOT NULL DEFAULT '',
       note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', UNIQUE (tune_id, person))`),
+    // Each day Nate played a tune (the practice page). lane is what the tune was to him that day: know, learning or new.
+    db.prepare(`CREATE TABLE IF NOT EXISTS practice (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, tune_id INTEGER NOT NULL, day TEXT NOT NULL, lane TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', UNIQUE (tune_id, day))`),
     // The /planning page: one row holding the whole uploaded HTML file. Owner-only; never in exports.
     db.prepare(`CREATE TABLE IF NOT EXISTS planning_page (
       id INTEGER PRIMARY KEY CHECK (id = 1), html TEXT NOT NULL, updated_at TEXT NOT NULL)`),
@@ -909,6 +913,24 @@ async function requestState(env, id) {
   return { tune, requests, popularity, order: await readQueue(env) };
 }
 
+// ---------------------------------------------------------------- practice log
+
+const practiceRows = async env => (await env.DB.prepare(`SELECT id, tune_id, day, lane, note FROM practice ORDER BY day, id`).all()).results;
+
+// "Played it": one row per tune per day. Sending the same day again only changes the note, and only if one is given.
+async function logPractice(env, body) {
+  const day = String(body?.day || '');
+  const at = Date.parse(day + 'T00:00:00Z');
+  // The page sends Nate's own date, which can be a day ahead of the server's.
+  if (!/^\d{4}-\d\d-\d\d$/.test(day) || !Number.isFinite(at) || at > Date.now() + 36 * 36e5) throw new HttpError(400, 'That day is not valid.');
+  const tune = await getRow(env, 'tunes', Number(body?.tune_id));
+  const hasNote = typeof body.note === 'string', note = clean('text', body.note);
+  await env.DB.prepare(`INSERT INTO practice (tune_id, day, lane, note, created_at) VALUES (?,?,?,?,?)
+    ON CONFLICT (tune_id, day) DO UPDATE SET note = ${hasNote ? 'excluded.note' : 'practice.note'}`)
+    .bind(tune.id, day, ['know', 'learning', 'new', ''][tune.status] ?? '', note, new Date().toISOString()).run();
+  return env.DB.prepare(`SELECT id, tune_id, day, lane, note FROM practice WHERE tune_id = ? AND day = ?`).bind(tune.id, day).first();
+}
+
 // ---------------------------------------------------------------- API
 
 async function api(request, env, url) {
@@ -1003,6 +1025,15 @@ async function api(request, env, url) {
   if (path === 'requests' && method === 'POST') return json(await addRequest(env, await readJson(request)), 201);
   const rq = path.match(/^requests\/(\d+)$/);
   if (rq && method === 'DELETE') return json(await removeRequest(env, Number(rq[1])));
+
+  // The practice page's log, owner only (viewers are refused above). GET /practice -> { log }; POST { tune_id, day, note }.
+  if (path === 'practice' && method === 'GET') return json({ log: await practiceRows(env) });
+  if (path === 'practice' && method === 'POST') return json(await logPractice(env, await readJson(request)), 201);
+  const pr = path.match(/^practice\/(\d+)$/);
+  if (pr && method === 'DELETE') {
+    await env.DB.prepare(`DELETE FROM practice WHERE id = ?`).bind(Number(pr[1])).run();
+    return json({ ok: true });
+  }
 
   // GET /queue -> { order: [tune ids] }, best first. Tunes that are no longer queueable (say, a status change was
   // undone from the history) are left out, so the list never shows a memorized tune.
@@ -1177,6 +1208,7 @@ async function api(request, env, url) {
 
   if (path === 'export.json' && method === 'GET') {
     const data = await exportData(env);
+    if (editor) data.practice = await practiceRows(env);
     return new Response(JSON.stringify(data, null, 1), { headers: {
       'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
       'content-disposition': 'attachment; filename="tune-book.json"' } });

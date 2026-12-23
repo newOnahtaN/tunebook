@@ -44,6 +44,7 @@ function environment({ schemaVersion = '9', highInterestColumn = true } = {}) {
     planning_page: [],
     planning_scenarios: [],
     requests: [],
+    practice: [],
   };
   if (!highInterestColumn) delete tables.tunes[0].high_interest;
   const meta = new Map([
