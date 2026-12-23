@@ -1966,7 +1966,11 @@ highInterestOnlyEl.addEventListener("change", render);
     history.replaceState(null, "", location.pathname + location.hash);
     q.value = tt.name; document.querySelector('input[name="scope"][value="all"]').checked = true;
     expanded.add(tt.id); render();
-    setTimeout(() => document.querySelector(`[data-row="${tt.id}"]`)?.scrollIntoView({ block: "center" }), 100);
+    // An open card is often taller than the screen, so aim for its top, just under the sticky search bar.
+    setTimeout(() => {
+      const row = document.querySelector(`[data-row="${tt.id}"]`), bar = q.closest(".searchbar");
+      if (row) window.scrollTo({ top: row.getBoundingClientRect().top + window.scrollY - bar.offsetHeight - 16 });
+    }, 100);
   }
 })();
 </script>
