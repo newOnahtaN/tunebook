@@ -432,7 +432,20 @@ Possible extras: a "heard in the last N months" filter.
 Nate's notes asked for sung Irish songs to live in the app apart from the fiddle tunes. So far: The Parting Glass,
 Safe Home, Health to the Company, The Wild Rover.
 
-### F3. Flashcard-style learning and retention mode — `idea` · L
+### F3. Flashcard-style learning and retention mode — `building` (first version Dec 23 2026) · L
+
+**What's live:** `/fiddle/practice`, owner only, a first version for Nate to react to. One card at a time, from three
+piles: Keep up (memorized), Learning, and New, or a Mix that deals learning, known, new, known. In each pile high-interest
+tunes and Up next come first, then popularity, and neighbouring cards come from different genre families when there's a
+choice in the same tier (Nate, Dec 23 2026: "High interest would always come first, then sort by popularity", cards
+should "swap between genres", skipping "should be easy and have no consequences"). Known and learning cards hide the key
+and recordings until tapped. "Played it" logs the day with an optional note and rests the tune: 7, 14, 30, 60, then 90
+days for a memorized one, one day for one being learned. No grading. Skips are only remembered on the device, for the day.
+Cards can also change a tune's status, all with Undo.
+
+**Not decided or not built:** whether the Hayden and Sarah / PCC tiers below still come before high interest (Nate's
+newest wording puts high interest first, so they aren't used yet); a session recording saved with the log; a cap on the
+Learning pile; whether the rests feel right; accompaniment. The original thinking follows.
 
 An Anki-style mode for learning new tunes and keeping learned ones fresh. State management is central.
 
@@ -584,6 +597,8 @@ suggest sessions when Nate travels.
 
 ## Log
 
+- 2026-12-23: First version of practice cards (F3) at `/fiddle/practice`, a key filter and key-aware search ("Em",
+  "reel in D"), and high-interest tunes first when sorting by popularity (with a checkbox to turn it off).
 - 2026-12-23: Asked to learn (F14), with tests that run the real SQL (`test/helpers.mjs`). Made Drive file matching
   about 15 times cheaper (`src/media.js`): it renormalized the tune-type words on every comparison, which pushed scans
   over the Workers CPU limit, so no scan had finished since Nov 14 and signed-in page loads failed after each attempt.

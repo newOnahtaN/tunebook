@@ -14,6 +14,12 @@ Nate's fiddle tune book, served at <https://nategrimwood.com/fiddle>.
   never in `/data` or the backups). Only tunes being learned or not played yet can be queued, and the worker drops
   a tune from the list when its status becomes Memorized or Played, not maintaining, or when it is deleted.
   `/fiddle?tune=<id>` opens the tune book on one tune.
+- `public/fiddle/practice.html` (at `/fiddle/practice`) deals practice cards, owner only. `public/fiddle/practice.js`
+  decides the order (pure functions, tested in `test/practice.test.mjs`): three piles by status, high interest and Up
+  next first, then popularity, with neighbours from different genre families. "Played it" writes one row per tune per
+  day to the `practice` table (`GET`/`POST /fiddle/api/practice`, `DELETE /fiddle/api/practice/:id`; in the owner's
+  backup only) and rests the tune. Skipping stores nothing on the server.
+- `public/fiddle/keys.js` reads the free-text key field for the key filter and for searches like "reel in A minor".
 - "Asked to learn" (the `requests` table): when someone asks Nate to learn a tune, add their name on the tune's card
   or with `POST /fiddle/api/requests` `{ tune_id, person, url, note }`. That stars the tune, sets its popularity to 10
   (badge "requested") and puts it at the top of Up next; `DELETE /fiddle/api/requests/:id` takes the 10 back. Names
