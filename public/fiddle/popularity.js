@@ -18,6 +18,7 @@ export const SOURCES = {
   session:   { kind: 'online',  label: 'The Session',              unit: 'tunebooks' },
   jamlists:  { kind: 'online',  label: 'Published jam lists',      unit: 'points' },
   hearsay:   { kind: 'online',  label: 'Hearsay research',         unit: '/10' },
+  request:   { kind: 'request', label: 'Someone asked Nate to learn it', unit: 'requests' },
 };
 
 // Tunable constants. Changing any of these changes every score, so the explainer page prints them.
@@ -35,6 +36,7 @@ export const CONSTANTS = {
   jamListMax: 3.5,          // panel points available (St. Louis, Charlotte, Santa Clara, Bluegrass = 1; Victoria = 0.5)
   curatedFloor: 7,          // NWSF and Old Time Buddies tunes land between 7 and 10 ...
   curatedSpan: 3,           // ... placed within that range by their online strength
+  requestScore: 10,         // a tune someone asked Nate to learn, whatever else is known about it
 };
 
 // Tradition group for a tune's primary genre. Session ceilings and jam lists depend on it.
@@ -76,9 +78,10 @@ export function computePopularity(rows, genre, lists = {}, C = CONSTANTS) {
   const group = popGroup(genre);
   const parts = [];
   const local = [], online = [];
-  let curated = false, hearsayOnly = true, noTrace = false, topLocal = false;
+  let curated = false, hearsayOnly = true, noTrace = false, topLocal = false, requested = false;
   for (const r of rows) {
     const meta = SOURCES[r.source]; if (!meta) continue;
+    if (meta.kind === 'request') { requested = true; parts.push({ source: r.source, strength: null }); continue; }
     if (meta.kind === 'curated') { curated = true; parts.push({ source: r.source, strength: null }); continue; }
     const s = rowStrength(r, group, lists, C);
     parts.push({ source: r.source, strength: Math.round(s * 1000) / 1000 });
@@ -106,6 +109,8 @@ export function computePopularity(rows, genre, lists = {}, C = CONSTANTS) {
   else if (loc != null || curated) basis = 'local';
   else basis = hearsayOnly ? 'hearsay' : 'online';
   if (score == null && noTrace) basis = 'no data';
+  // A personal request beats every other signal: somebody wants to play it with him.
+  if (requested) { score = C.requestScore; basis = 'requested'; }
   const r3 = v => (v == null ? null : Math.round(v * 1000) / 1000);
-  return { score, basis, strength: r3(strength), local: r3(loc), online: r3(onl), curated, topLocal, parts };
+  return { score, basis, strength: r3(strength), local: r3(loc), online: r3(onl), curated, topLocal, requested, parts };
 }

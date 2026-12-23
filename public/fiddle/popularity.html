@@ -42,7 +42,7 @@ p{max-width:68ch}
 code{font-size:13px;background:var(--surface);border:1px solid var(--line);border-radius:3px;padding:0 4px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin:10px 0}
 .badge{display:inline-block;font-size:11.5px;font-weight:600;letter-spacing:.02em;border-radius:10px;padding:0 8px;line-height:19px;white-space:nowrap;border:1px solid currentColor}
-.b-both{color:var(--pine)} .b-local{color:var(--claret)} .b-online{color:var(--slate)} .b-hearsay{color:var(--sun)} .b-none{color:var(--muted);border-style:dashed}
+.b-both{color:var(--pine)} .b-local{color:var(--claret)} .b-online{color:var(--slate)} .b-hearsay{color:var(--sun)} .b-requested{color:var(--claret);background:color-mix(in srgb,var(--claret) 12%,transparent)} .b-none{color:var(--muted);border-style:dashed}
 .meter{display:inline-flex;gap:2px;vertical-align:middle}
 .meter i{width:5px;height:12px;border-radius:1px;background:var(--line)}
 .meter i.on{background:var(--pine)}
@@ -99,6 +99,7 @@ ul.tunes summary::-webkit-details-marker{display:none}
   <h2>The badges</h2>
   <p>Next to each score is a badge saying what the score rests on.</p>
   <table class="rules">
+    <tr><td><span class="badge b-requested">requested</span></td><td>Someone asked Nate, personally, to learn it. Always a 10, whatever the other evidence says.</td></tr>
     <tr><td><span class="badge b-both">local + online</span></td><td>Played at one of the local sessions (or on a curated local list) <em>and</em> popular online. The strongest evidence.</td></tr>
     <tr><td><span class="badge b-local">local</span></td><td>Played locally, but not found online in a way that counts.</td></tr>
     <tr><td><span class="badge b-online">online</span></td><td>Not played locally (yet); scored from The Session or published jam lists, plus hearsay research where there is some.</td></tr>
@@ -143,7 +144,7 @@ import { computePopularity, popGroup, CONSTANTS as LOCAL_CONSTANTS, SOURCES as L
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
-const BADGE = { "local + online":"b-both", "local":"b-local", "online":"b-online", "hearsay":"b-hearsay", "no data":"b-none" };
+const BADGE = { "requested":"b-requested", "local + online":"b-both", "local":"b-local", "online":"b-online", "hearsay":"b-hearsay", "no data":"b-none" };
 const BADGES = Object.keys(BADGE);
 const badge = b => `<span class="badge ${BADGE[b] || "b-none"}"><span>${esc(b)}</span></span>`;
 const meter = s => `<span class="meter" aria-hidden="true">${Array.from({ length:10 }, (_, i) => `<i class="${s && i < s ? "on" : ""}"></i>`).join("")}</span>`;
@@ -214,18 +215,19 @@ const SOURCE_WHY = {
   otb: "The Old Time Buddies jam's tune list. Curated, like the NWSF list.",
   session: "The Session (thesession.org) is the biggest online tune community. It's centred on Irish music, so old-time tunes are measured against a lower ceiling and capped.",
   jamlists: "A panel of published old-time and bluegrass jam lists from other cities, for old-time, bluegrass and waltz tunes The Session undercounts.",
+  request: "A tune a friend or fellow player asked Nate to learn, so there's someone waiting to play it. Outranks every other signal.",
   hearsay: "For tunes no list covers: forum threads, blogs, teachers' pages, videos and festival set lists, summarised as a 1–10 judgment with sources. Also a good place to find recordings.",
 };
 
 function renderSources(){
   const S = D.sources || LOCAL_SOURCES;
-  const kinds = [["local", "Local sessions (strongest)"], ["curated", "Curated local lists"], ["online", "Online"]];
+  const kinds = [["request", "Personal requests (always a 10)"], ["local", "Local sessions (strongest)"], ["curated", "Curated local lists"], ["online", "Online"]];
   $("sources").innerHTML = kinds.map(([k, title]) => `
     <h3>${title}</h3>
     <table class="rules">${Object.entries(S).filter(([, m]) => m.kind === k).map(([key, m]) => {
       const L = D.lists[key];
       return `<tr><td style="width:30%"><b>${link(L?.url, m.label)}</b>${L?.as_of ? `<br><span class="note">read ${fmtDate(L.as_of)}</span>` : ""}</td>
-        <td>${SOURCE_WHY[key] || ""}<br><span class="note">${L ? sourceDetail(key, L) : "No data imported yet."}</span></td></tr>`;
+        <td>${SOURCE_WHY[key] || ""}<br><span class="note">${L ? sourceDetail(key, L) : key === "request" ? "Added by Nate on the tune book." : "No data imported yet."}</span></td></tr>`;
     }).join("")}</table>`).join("");
 }
 
@@ -249,6 +251,7 @@ function renderFormula(){
     </ul>
     <h3>Putting it together</h3>
     <ul>
+      <li>A tune <b>someone asked Nate to learn</b> scores ${C.requestScore ?? 10}, and nothing below matters.</li>
       <li>Strength is the larger of local and online. When both exist, they agree, so add ${pct(C.agreementBonus)} of the weaker one.</li>
       <li><b>Curated lists</b> (NW Scottish Fiddlers and Old Time Buddies) get a deliberate bump: their tunes land between ${C.curatedFloor} and ${C.curatedFloor + C.curatedSpan}, placed in that range by online strength (${C.curatedFloor} + ${C.curatedSpan} × online strength<sup>${C.curve}</sup>). A tune on a curated list that scores higher on other evidence keeps the higher score.</li>
       <li>No evidence at all, or only a hearsay 1, means no score and the no data badge.</li>
@@ -310,7 +313,7 @@ function renderList(){
       <span class="tn">${esc(r.t.name)}<span class="tg">${esc(r.t.genre || "")}</span>${r.mismatch ? ` <span class="flag" title="A fresh recompute gives ${c.score ?? "no score"} (${esc(c.basis)})">≠ ${c.score ?? "–"}</span>` : ""}</span>
       ${badge(r.s.basis)}</summary>
       <div class="ev">${r.e.length ? `<table>${r.e.map(e => evRow(e, parts.get(e.source), popGroup(r.t.genre))).join("")}</table>` : `<p class="empty">No evidence yet.</p>`}
-      ${why ? `<p class="why">${why}${c.strength != null ? ` → strength ${pct(c.strength)}` : ""} → ${c.score ?? "no score"}.</p>` : ""}</div>
+      ${c.requested ? `<p class="why">Someone asked for this one → ${c.score}.</p>` : why ? `<p class="why">${why}${c.strength != null ? ` → strength ${pct(c.strength)}` : ""} → ${c.score ?? "no score"}.</p>` : ""}</div>
     </details></li>`;
   }).join("") || `<li class="empty" style="padding:10px 2px">No tunes match.</li>`;
 }
