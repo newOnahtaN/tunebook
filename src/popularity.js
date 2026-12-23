@@ -36,6 +36,20 @@ async function loadLists(db) {
   return lists;
 }
 
+// The writes for one tune's freshly computed score: the row itself, plus a history line if it changed.
+function scoreStmts(db, id, p, old, reason, now) {
+  const stmts = [db.prepare(`INSERT INTO pop_scores (tune_id, score, basis, strength, local, online, curated, parts, version, computed_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(tune_id) DO UPDATE SET score=excluded.score, basis=excluded.basis,
+      strength=excluded.strength, local=excluded.local, online=excluded.online, curated=excluded.curated, parts=excluded.parts,
+      version=excluded.version, computed_at=excluded.computed_at`)
+    .bind(id, p.score, p.basis, p.strength, p.local, p.online, p.curated ? 1 : 0, JSON.stringify(p.parts), POP_VERSION, now)];
+  const changed = !old || old.score !== p.score || old.basis !== p.basis;
+  if (changed) stmts.push(db.prepare(`INSERT INTO pop_history (tune_id, score, basis, prev_score, prev_basis, reason, at) VALUES (?,?,?,?,?,?,?)`)
+    .bind(id, p.score, p.basis, old ? old.score : null, old ? old.basis : '', clip(reason, 200), now));
+  return { stmts, changed };
+}
+const evidenceRow = r => ({ source: r.source, value: r.value, extra: parse(r.extra, {}) });
+
 // Recompute every tune's score from stored evidence. Writes pop_scores and logs changes to pop_history.
 export async function recomputeAll(db, reason = 'recompute') {
   const now = new Date().toISOString();
@@ -48,28 +62,37 @@ export async function recomputeAll(db, reason = 'recompute') {
   const byTune = new Map();
   for (const r of ev.results) {
     if (!byTune.has(r.tune_id)) byTune.set(r.tune_id, []);
-    byTune.get(r.tune_id).push({ source: r.source, value: r.value, extra: parse(r.extra, {}) });
+    byTune.get(r.tune_id).push(evidenceRow(r));
   }
   const old = new Map(prev.results.map(r => [r.tune_id, r]));
   const stmts = [], changed = [];
   for (const t of tunes.results) {
-    const p = computePopularity(byTune.get(t.id) || [], t.genre, lists);
-    stmts.push(db.prepare(`INSERT INTO pop_scores (tune_id, score, basis, strength, local, online, curated, parts, version, computed_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(tune_id) DO UPDATE SET score=excluded.score, basis=excluded.basis,
-      strength=excluded.strength, local=excluded.local, online=excluded.online, curated=excluded.curated, parts=excluded.parts,
-      version=excluded.version, computed_at=excluded.computed_at`)
-      .bind(t.id, p.score, p.basis, p.strength, p.local, p.online, p.curated ? 1 : 0, JSON.stringify(p.parts), POP_VERSION, now));
-    const o = old.get(t.id);
-    if (!o || o.score !== p.score || o.basis !== p.basis) {
-      changed.push(t.id);
-      stmts.push(db.prepare(`INSERT INTO pop_history (tune_id, score, basis, prev_score, prev_basis, reason, at) VALUES (?,?,?,?,?,?,?)`)
-        .bind(t.id, p.score, p.basis, o ? o.score : null, o ? o.basis : '', clip(reason, 200), now));
-    }
+    const w = scoreStmts(db, t.id, computePopularity(byTune.get(t.id) || [], t.genre, lists), old.get(t.id), reason, now);
+    stmts.push(...w.stmts);
+    if (w.changed) changed.push(t.id);
   }
   // Scores of deleted tunes go away with them.
   stmts.push(db.prepare(`DELETE FROM pop_scores WHERE tune_id NOT IN (SELECT id FROM tunes)`));
   for (let i = 0; i < stmts.length; i += 90) await db.batch(stmts.slice(i, i + 90));
   return { tunes: tunes.results.length, changed: changed.length };
+}
+
+// The 'request' evidence row for one tune, kept in step with how many people have asked for it (0 removes it), and
+// that tune's new score. The row is public like all evidence, so it carries a count and never a name.
+export async function setRequestEvidence(db, tune, count) {
+  const now = new Date().toISOString();
+  const stmts = [db.prepare(`DELETE FROM pop_evidence WHERE tune_id = ? AND source = 'request'`).bind(tune.id)];
+  if (count) stmts.push(db.prepare(`INSERT INTO pop_evidence (tune_id, source, value, extra, note, url, as_of) VALUES (?,'request',?,'{}','','',?)`)
+    .bind(tune.id, count, now.slice(0, 10)));
+  await db.batch(stmts);
+  const [ev, prev, lists] = await Promise.all([
+    db.prepare(`SELECT source, value, extra FROM pop_evidence WHERE tune_id = ?`).bind(tune.id).all(),
+    db.prepare(`SELECT score, basis FROM pop_scores WHERE tune_id = ?`).bind(tune.id).all(),
+    loadLists(db),
+  ]);
+  const p = computePopularity(ev.results.map(evidenceRow), tune.genre, lists);
+  await db.batch(scoreStmts(db, tune.id, p, prev.results[0], count ? 'asked to learn it' : 'request removed', now).stmts);
+  return { score: p.score, basis: p.basis, curated: p.curated, n: ev.results.length };
 }
 
 // POST /popularity/import
@@ -80,7 +103,7 @@ export async function recomputeAll(db, reason = 'recompute') {
 export async function importPopularity(db, body, validTuneIds) {
   const lists = Array.isArray(body?.lists) ? body.lists : [];
   const evidence = Array.isArray(body?.evidence) ? body.evidence : [];
-  const replace = Array.isArray(body?.replace_sources) ? body.replace_sources.filter(s => SOURCES[s]) : [];
+  const replace = Array.isArray(body?.replace_sources) ? body.replace_sources.filter(s => SOURCES[s] && s !== 'request') : [];
   const problems = [];
   const stmts = [];
   for (const l of lists) {
@@ -95,6 +118,7 @@ export async function importPopularity(db, body, validTuneIds) {
   for (const e of evidence) {
     const id = Number(e.tune_id);
     if (!SOURCES[e.source]) { problems.push(`unknown source ${e.source} for tune ${e.tune_id}`); continue; }
+    if (e.source === 'request') { problems.push(`tune ${e.tune_id}: requests are added with POST /requests, not imported`); continue; }
     if (!validTuneIds.has(id)) { problems.push(`no tune ${e.tune_id}`); continue; }
     const value = Number(e.value);
     if (!Number.isFinite(value)) { problems.push(`bad value for tune ${id} / ${e.source}`); continue; }

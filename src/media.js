@@ -56,9 +56,12 @@ export function normalize(s) {
   return t.split(' ').filter(Boolean).map(w => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) ? w.slice(0, -1) : w).join(' ');
 }
 
+// Normalized once, not per comparison: matching a file looks at every tune, and a Drive scan matches many files, so
+// this used to be most of the scan's CPU time (and pushed it over the Workers limit).
+const TYPE_KEYS = TYPE_WORDS.map(w => normalize(w));
+
 function stripType(key) {
-  for (const w of TYPE_WORDS) {
-    const tw = normalize(w);
+  for (const tw of TYPE_KEYS) {
     if (key.endsWith(' ' + tw)) return { base: key.slice(0, -tw.length - 1), type: tw };
   }
   return { base: key, type: '' };
@@ -84,9 +87,8 @@ export function buildIndex(tunes) {
 
 // Two keys name the same tune if they're equal, or equal once a tune-type word ("polka") is dropped from
 // the one side that has it. "Jessica's Polka" never matches "Jessica's Waltz".
-function sameTune(fileKey, e) {
+function sameTune(fileKey, e, f = stripType(fileKey)) {
   if (fileKey === e.key) return true;
-  const f = stripType(fileKey);
   if (!e.type && f.type) return f.base === e.key;
   if (e.type && !f.type) return fileKey === e.base;
   return false;
@@ -94,7 +96,8 @@ function sameTune(fileKey, e) {
 
 function matchOne(key, index, allowPrefix) {
   if (!key) return [];
-  const exact = [...new Set(index.filter(e => sameTune(key, e)).map(e => e.id))];
+  const stripped = stripType(key);
+  const exact = [...new Set(index.filter(e => sameTune(key, e, stripped)).map(e => e.id))];
   if (exact.length || !allowPrefix) return exact;
   // "Soldier's Joy with Variations", "Pacific Sunrise - Cecille Leroy": the longest multi-word tune name the file starts with.
   let best = null;
@@ -122,6 +125,7 @@ export function matchFile(fileName, parentFolderName, index) {
   if (prefixed.length) return prefixed;
   // A file inside a folder named after the tune ("Angelina Baker/Angelina Baker PCC chords.pdf").
   const folder = normalize(parentFolderName);
-  const byFolder = [...new Set(index.filter(e => folder && sameTune(folder, e)).map(e => e.id))];
+  const folderType = stripType(folder);
+  const byFolder = [...new Set(index.filter(e => folder && sameTune(folder, e, folderType)).map(e => e.id))];
   return byFolder.length === 1 ? byFolder : [];
 }

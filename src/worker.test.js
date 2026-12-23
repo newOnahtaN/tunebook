@@ -43,6 +43,7 @@ function environment({ schemaVersion = '9', highInterestColumn = true } = {}) {
     pop_evidence: [],
     planning_page: [],
     planning_scenarios: [],
+    requests: [],
   };
   if (!highInterestColumn) delete tables.tunes[0].high_interest;
   const meta = new Map([
@@ -126,6 +127,18 @@ function environment({ schemaVersion = '9', highInterestColumn = true } = {}) {
           if (sql === 'DELETE FROM planning_scenarios WHERE id = ?') {
             tables.planning_scenarios = tables.planning_scenarios.filter(s => s.id !== parameters[0]);
             return { success: true };
+          }
+          const metaKey = sql.match(/^INSERT OR REPLACE INTO meta \(k,v\) VALUES \('(queue)', \?\)$/)?.[1];
+          if (metaKey) {
+            meta.set(metaKey, parameters[0]);
+            return { success: true };
+          }
+          const tuneField = sql.match(/^UPDATE tunes SET (status) = \?, updated_at = \? WHERE id = \?$/)?.[1];
+          if (tuneField) {
+            const tune = tables.tunes.find(t => t.id === parameters[2]);
+            assert.ok(tune);
+            [tune[tuneField], tune.updated_at] = parameters;
+            return { success: true, meta: { changes: 1 } };
           }
           if (sql === "INSERT OR REPLACE INTO meta (k,v) VALUES ('planning_published_at', ?)") {
             meta.set('planning_published_at', parameters[0]);
@@ -623,4 +636,70 @@ test('signing out clears both the site-wide and the old /fiddle session cookie',
   const cookies = response.headers.getSetCookie();
   assert.ok(cookies.some(c => /^tb_session=; Path=\/; Max-Age=0;/.test(c)));
   assert.ok(cookies.some(c => /^tb_session=; Path=\/fiddle; Max-Age=0;/.test(c)));
+});
+
+// ---------------------------------------------------------------- the learning queue (/fiddle/api/queue)
+
+function queueEnv() {
+  const env = environment();
+  env.tables.tunes.push(
+    { ...tuneDefaults, id: 2, name: 'Learning tune', status: 1 },
+    { ...tuneDefaults, id: 3, name: 'Memorized tune', status: 0 },
+    { ...tuneDefaults, id: 4, name: 'Another new tune', status: 2 },
+  );
+  return env;
+}
+
+test('the editor can save and read the Up next order', async () => {
+  const env = queueEnv();
+  assert.deepEqual((await (await get('queue', sessionCookie(), env)).json()).order, []);
+  const saved = await write(env, 'PUT', 'queue', { order: [4, 1, 2] });
+  assert.equal(saved.status, 200);
+  assert.deepEqual((await (await get('queue', sessionCookie(), env)).json()).order, [4, 1, 2]);
+  assert.equal(env.meta.get('queue'), '[4,1,2]');
+});
+
+test('only learning and not-played-yet tunes can be queued, once each', async () => {
+  const env = queueEnv();
+  for (const order of [[3], [1, 1], [99], [1.5], 'nope', [...Array(501).keys()]]) {
+    assert.equal((await write(env, 'PUT', 'queue', { order })).status, 400, JSON.stringify(order).slice(0, 40));
+  }
+  assert.equal(env.meta.has('queue'), false);
+});
+
+test('a tune memorized or set aside leaves the queue; a tune still learning stays', async () => {
+  const env = queueEnv();
+  await write(env, 'PUT', 'queue', { order: [4, 1, 2] });
+  assert.equal((await write(env, 'PATCH', 'tunes/4', { field: 'status', value: 1 })).status, 200);
+  assert.deepEqual(JSON.parse(env.meta.get('queue')), [4, 1, 2]);
+  assert.equal((await write(env, 'PATCH', 'tunes/1', { field: 'status', value: 0 })).status, 200);
+  assert.deepEqual(JSON.parse(env.meta.get('queue')), [4, 2]);
+  assert.equal((await write(env, 'PATCH', 'tunes/2', { field: 'status', value: 3 })).status, 200);
+  assert.deepEqual(JSON.parse(env.meta.get('queue')), [4]);
+});
+
+test('deleting a tune takes it off the queue, and stale entries are never listed', async () => {
+  const env = queueEnv();
+  await write(env, 'PUT', 'queue', { order: [4, 1] });
+  assert.equal((await write(env, 'DELETE', 'tunes/4', {})).status, 200);
+  assert.deepEqual(JSON.parse(env.meta.get('queue')), [1]);
+  env.meta.set('queue', '[3,1,77]'); // e.g. a status change undone from the history
+  assert.deepEqual((await (await get('queue', sessionCookie(), env)).json()).order, [1]);
+});
+
+test('the queue is the owner\'s alone and stays out of the data feed and backups', async () => {
+  const env = queueEnv();
+  await write(env, 'PUT', 'queue', { order: [4, 1] });
+  assert.equal((await get('queue', undefined, env)).status, 401);
+  assert.equal((await get('queue', sessionCookie(viewerEmail), env)).status, 403);
+  assert.equal((await write(env, 'PUT', 'queue', { order: [] }, { cookie: null })).status, 401);
+  assert.equal((await write(env, 'PUT', 'queue', { order: [] }, { cookie: sessionCookie(viewerEmail) })).status, 403);
+  assert.equal((await write(env, 'PUT', 'queue', { order: [] }, { origin: 'https://other.example.test' })).status, 403);
+  assert.equal(env.meta.get('queue'), '[4,1]');
+  for (const cookie of [undefined, sessionCookie(viewerEmail), sessionCookie()]) {
+    const data = await (await get('data', cookie, env)).json();
+    assert.equal(data.queue, undefined);
+  }
+  const backup = await (await get('export.json', sessionCookie(), env)).json();
+  assert.equal(backup.queue, undefined);
 });

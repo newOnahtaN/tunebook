@@ -6,7 +6,7 @@ import { AuthError, b64u, unb64u, enc, verifyGoogleIdToken, verifyRegistration, 
 import { kindOf, serveType, buildIndex, matchFile } from './media.js';
 import { serviceAccount, listTree, fetchMedia, oauthConfig, exchangeCode, writerToken, whoAmI, ensureFolder, uploadFile, WRITE_SCOPE } from './drive.js';
 import { countsAsHeard } from '../public/fiddle/hearings.js';
-import { ensurePopTables, importPopularity, popScores, popularityPayload, recomputeAll } from './popularity.js';
+import { ensurePopTables, importPopularity, popScores, popularityPayload, recomputeAll, setRequestEvidence } from './popularity.js';
 
 const APEX = 'nategrimwood.com';
 const HOME = '/fiddle';
@@ -172,6 +172,10 @@ async function initDb(env) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, tune_id INTEGER NOT NULL, sheet_key TEXT NOT NULL,
       sheet_name TEXT NOT NULL DEFAULT '', rank INTEGER, stat TEXT NOT NULL DEFAULT '',
       synced_at TEXT NOT NULL DEFAULT '', UNIQUE (tune_id, sheet_key))`),
+    // Someone asked Nate to learn a tune. Who asked is for signed-in people only; the public sees the score of 10.
+    db.prepare(`CREATE TABLE IF NOT EXISTS requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, tune_id INTEGER NOT NULL, person TEXT NOT NULL, url TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', UNIQUE (tune_id, person))`),
     // The /planning page: one row holding the whole uploaded HTML file. Owner-only; never in exports.
     db.prepare(`CREATE TABLE IF NOT EXISTS planning_page (
       id INTEGER PRIMARY KEY CHECK (id = 1), html TEXT NOT NULL, updated_at TEXT NOT NULL)`),
@@ -847,6 +851,64 @@ main{max-width:560px;margin:0 auto;padding:24px 16px}button{font:inherit;padding
 <form method="post" action="${PLANNING}/upload" enctype="multipart/form-data">
 <p><input type="file" name="page" accept=".html,text/html" required></p><p><button>Upload</button></p></form></main></body></html>`;
 
+// ---------------------------------------------------------------- learning queue ("Up next")
+
+// Nate's "Up next" list: the tunes he means to learn soon, best first (public/fiddle/queue.html). One JSON list of
+// tune ids in meta 'queue'. Owner only: never in /data or a backup, and viewers can't read it.
+const QUEUE_MAX = 500;
+const QUEUEABLE = new Set([1, 2]); // Played, still learning; Not played yet
+async function readQueue(env) {
+  try {
+    const v = JSON.parse(await env.DB.prepare(`SELECT v FROM meta WHERE k = 'queue'`).first('v') || '[]');
+    return Array.isArray(v) ? v.filter(Number.isInteger) : [];
+  } catch { return []; }
+}
+const writeQueue = (env, order) => env.DB.prepare(`INSERT OR REPLACE INTO meta (k,v) VALUES ('queue', ?)`).bind(JSON.stringify(order)).run();
+// A tune leaves the list when it's memorized, set aside (Played, not maintaining) or deleted.
+async function dropFromQueue(env, id) {
+  const order = await readQueue(env);
+  if (order.includes(id)) await writeQueue(env, order.filter(x => x !== id));
+}
+
+// ---------------------------------------------------------------- requests ("Asked to learn")
+
+const requestData = async env => ({ requests: (await env.DB.prepare(`SELECT * FROM requests ORDER BY id`).all()).results });
+
+// Someone asked Nate to learn this tune: its popularity becomes 10, it's starred, and it goes to the top of Up next
+// (unless he already knows it). Asking again with the same name just updates the link and note.
+async function addRequest(env, body) {
+  const person = clean('text', body?.person), url = clean('text', body?.url), note = clean('text', body?.note);
+  if (!person || person.length > 80) throw new HttpError(400, 'Who asked? Give a name (up to 80 characters).');
+  if (url && !/^https?:\/\//.test(url)) throw new HttpError(400, 'The link must start with http:// or https://.');
+  const tune = await getRow(env, 'tunes', Number(body?.tune_id));
+  const now = new Date().toISOString();
+  const stmts = [env.DB.prepare(`INSERT INTO requests (tune_id, person, url, note, created_at) VALUES (?,?,?,?,?)
+    ON CONFLICT (tune_id, person) DO UPDATE SET url = excluded.url, note = excluded.note`).bind(tune.id, person, url, note, now)];
+  if (!tune.high_interest) {
+    stmts.push(env.DB.prepare(`UPDATE tunes SET high_interest = ?, updated_at = ? WHERE id = ?`).bind(1, now, tune.id),
+      await logEdit(env, { action: 'update', tbl: 'tunes', row_id: tune.id, label: tune.name, field: 'high_interest', old: 0, new: 1 }));
+  }
+  await env.DB.batch(stmts);
+  if (QUEUEABLE.has(tune.status)) await writeQueue(env, [tune.id, ...(await readQueue(env)).filter(x => x !== tune.id)].slice(0, QUEUE_MAX));
+  return requestState(env, tune.id);
+}
+
+// Taking a request back removes the 10. The star and the place in Up next stay: by then they may be Nate's own choice.
+async function removeRequest(env, id) {
+  const row = await env.DB.prepare(`SELECT * FROM requests WHERE id = ?`).bind(id).first();
+  if (!row) throw new HttpError(404, 'Not found. It may have been deleted.');
+  await env.DB.prepare(`DELETE FROM requests WHERE id = ?`).bind(id).run();
+  return requestState(env, row.tune_id);
+}
+
+// Rescores the tune and returns everything the page needs to redraw it.
+async function requestState(env, id) {
+  const requests = (await env.DB.prepare(`SELECT * FROM requests WHERE tune_id = ? ORDER BY id`).bind(id).all()).results;
+  const tune = await env.DB.prepare(`SELECT * FROM tunes WHERE id = ?`).bind(id).first();
+  const popularity = tune ? await setRequestEvidence(env.DB, tune, requests.length) : null;
+  return { tune, requests, popularity, order: await readQueue(env) };
+}
+
 // ---------------------------------------------------------------- API
 
 async function api(request, env, url) {
@@ -871,7 +933,7 @@ async function api(request, env, url) {
     const signin = { editingEnabled: editorEmails(env).length + viewerEmails(env).length > 0, googleClientId: env.GOOGLE_CLIENT_ID || null };
     return json(reader
       ? { editor, viewer, email: session.email, ...signin, tunes: tunes.results, popularity, open: open.results, working_notes: notes || '',
-          ...(await hearingData(env, true)), ...(await researchData(env, true, false)), ...(await sessionSourceData(env)), ...(await mediaForReader(ctx, editor)) }
+          ...(await hearingData(env, true)), ...(await researchData(env, true, false)), ...(await sessionSourceData(env)), ...(await requestData(env)), ...(await mediaForReader(ctx, editor)) }
       : { editor: false, viewer: false, ...signin, tunes: tunes.results.map(publicTune), popularity,
           open: open.results.map(({ title, source, id }) => ({ id, title, source })), ...(await hearingData(env, false)), ...(await researchData(env, false, false)), ...(await sessionSourceData(env)) },
       200, { cookies });
@@ -936,6 +998,35 @@ async function api(request, env, url) {
   // POST /popularity/recompute  -- rescore from stored evidence (after a scoring change or genre edits)
   if (path === 'popularity/recompute' && method === 'POST') return json(await recomputeAll(env.DB, 'recompute'));
 
+  // POST /requests  body: { tune_id, person, url, note } -- someone asked Nate to learn a tune (see addRequest).
+  // DELETE /requests/:id
+  if (path === 'requests' && method === 'POST') return json(await addRequest(env, await readJson(request)), 201);
+  const rq = path.match(/^requests\/(\d+)$/);
+  if (rq && method === 'DELETE') return json(await removeRequest(env, Number(rq[1])));
+
+  // GET /queue -> { order: [tune ids] }, best first. Tunes that are no longer queueable (say, a status change was
+  // undone from the history) are left out, so the list never shows a memorized tune.
+  if (path === 'queue' && method === 'GET') {
+    if (!editor) throw new HttpError(403, 'Only the owner has an Up next list.');
+    const [order, rows] = await Promise.all([readQueue(env), env.DB.prepare(`SELECT id, status FROM tunes`).all()]);
+    const status = new Map(rows.results.map(r => [r.id, r.status]));
+    return json({ order: order.filter(id => QUEUEABLE.has(status.get(id))) });
+  }
+  // PUT /queue body { order: [tune ids] } replaces the whole list. Every id must be a different tune that is being
+  // learned or not played yet (status 1 or 2).
+  if (path === 'queue' && method === 'PUT') {
+    if (!editor) throw new HttpError(403, 'Only the owner has an Up next list.');
+    const order = (await readJson(request))?.order;
+    if (!Array.isArray(order) || order.length > QUEUE_MAX || !order.every(Number.isInteger) || new Set(order).size !== order.length) {
+      throw new HttpError(400, 'order must be a list of different tune ids.');
+    }
+    const status = new Map((await env.DB.prepare(`SELECT id, status FROM tunes`).all()).results.map(r => [r.id, r.status]));
+    const bad = order.filter(id => !QUEUEABLE.has(status.get(id)));
+    if (bad.length) throw new HttpError(400, `Only tunes being learned or not played yet can be up next (not tune ${bad.join(', ')}).`);
+    await writeQueue(env, order);
+    return json({ order });
+  }
+
   let m;
   // PATCH /tunes/:id or /open/:id   body: { field, value }
   if ((m = path.match(/^(tunes|open)\/(\d+)$/)) && method === 'PATCH') {
@@ -953,6 +1044,7 @@ async function api(request, env, url) {
                            field: body.field, old: row[body.field], new: value }),
       env.DB.prepare(`SELECT * FROM ${TABLE_NAME[tbl]} WHERE id = ?`).bind(id),
     ]);
+    if (tbl === 'tunes' && body.field === 'status' && !QUEUEABLE.has(value)) await dropFromQueue(env, id);
     return json(res.results[0]);
   }
 
@@ -979,6 +1071,7 @@ async function api(request, env, url) {
       env.DB.prepare(`DELETE FROM ${TABLE_NAME[tbl]} WHERE id = ?`).bind(id),
       await logEdit(env, { action: 'delete', tbl, row_id: id, label: labelOf(tbl, row), old: JSON.stringify(row) }),
     ]);
+    if (tbl === 'tunes') await dropFromQueue(env, id);
     return json({ ok: true, edit_id: res[1].meta.last_row_id });
   }
 
@@ -1159,7 +1252,7 @@ async function exportData(env) {
   const media = await env.DB.prepare(`SELECT m.id, m.name, m.path, m.kind, m.url, group_concat(l.tune_id) AS tunes FROM media m
     JOIN media_links l ON l.media_id = m.id AND l.state = 1 WHERE m.gone = 0 GROUP BY m.id ORDER BY m.path, m.name`).all();
   return { exported_at: new Date().toISOString(), tunes: tunes.results, open: open.results, working_notes: notes || '',
-    ...(await hearingData(env, true)), ...(await researchData(env, true)),
+    ...(await hearingData(env, true)), ...(await researchData(env, true)), ...(await requestData(env)),
     media: media.results.map(x => ({ ...x, tunes: String(x.tunes || '').split(',').map(Number) })) };
 }
 
