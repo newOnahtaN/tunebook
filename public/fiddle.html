@@ -154,6 +154,10 @@ button.link{border:0;background:none;padding:0;color:var(--pine);text-decoration
 .interest-toggle[aria-pressed="true"],.interest-mark{color:var(--claret);font-weight:600}
 .interest-toggle[aria-pressed="true"]{border-color:var(--claret)}
 .interest-mark{font-size:12px}
+.ownernav{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.ownernav a{font-size:14px;font-weight:500;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:8px 14px}
+.ownernav a:hover{border-color:var(--muted)}
+.ownernav a.primary{background:var(--pine);border-color:var(--pine);color:var(--paper)}
 .upnext-chip{font-size:12px;font-weight:600;color:var(--pine);text-decoration:none;border:1px solid currentColor;border-radius:999px;padding:1px 8px;white-space:nowrap}
 .asked-chip{font-size:12px;font-weight:600;color:var(--claret);white-space:nowrap}
 .askform{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -329,11 +333,12 @@ a.btn:hover{border-color:var(--muted)}
   <h1>Tune book</h1>
   <p id="blurb">A working list of fiddle tunes: ones learned, ones in progress, and ones heard at jams, with what's known about each and where it came from.</p>
   <ul class="counts" id="counts"></ul>
+  <nav class="ownernav ed-only hidden" aria-label="Your playing"><a class="primary" href="/fiddle/practice">Practice</a><a href="/fiddle/queue">Up next</a></nav>
   <div class="savestate hidden" id="savestate" role="status" aria-live="polite"></div>
 </header>
 
 <div class="searchbar">
-  <input type="search" id="q" placeholder="Search tunes, origins, sources, recordings" aria-label="Search tunes">
+  <input type="search" id="q" placeholder="Search tunes or keys, like “reel in D”" aria-label="Search tunes">
   <div class="scope" role="radiogroup" aria-label="Where to search">
     <span class="scopelab">Search</span>
     <label><input type="radio" name="scope" value="filters" checked> Within filters</label>
@@ -355,6 +360,10 @@ a.btn:hover{border-color:var(--muted)}
   </div>
   <div class="frow"><h4>The tune</h4>
     <div class="msel">
+      <button type="button" class="mselbtn" id="fKeyBtn" aria-haspopup="true" aria-expanded="false">All keys</button>
+      <div class="mselpanel hidden" id="fKeyPanel" role="group" aria-label="Filter by key"></div>
+    </div>
+    <div class="msel">
       <button type="button" class="mselbtn" id="fGenreBtn" aria-haspopup="true" aria-expanded="false">All genres</button>
       <div class="mselpanel hidden" id="fGenrePanel" role="group" aria-label="Filter by genre"></div>
     </div>
@@ -374,6 +383,7 @@ a.btn:hover{border-color:var(--muted)}
       <button type="button" class="mselbtn" id="fSessionBtn" aria-haspopup="true" aria-expanded="false">Session lists</button>
       <div class="mselpanel hidden" id="fSessionPanel" role="group" aria-label="Filter by community session list"></div>
     </div>
+    <label class="primaryonly starfirst hidden" id="starFirstWrap"><input type="checkbox" id="starFirst" checked> <span aria-hidden="true">★</span> High interest first</label>
     <label class="sortwrap">Sort
       <select id="sort" aria-label="Sort">
         <option value="genre">genre</option>
@@ -436,7 +446,6 @@ a.btn:hover{border-color:var(--muted)}
     <button class="link hidden" id="signIn" type="button">Sign in</button>
     <span class="whoami hidden" id="whoami"></span>
     <a href="/fiddle/popularity">How popularity works</a>
-    <a class="ed-only hidden" href="/fiddle/queue">Up next</a>
     <a class="rd-only hidden" href="/fiddle/gaps">Data gaps</a>
     <a class="rd-only hidden" href="/fiddle/api/export.md">Download markdown</a>
     <a class="rd-only hidden" href="/fiddle/api/export.json">Download JSON</a>
@@ -469,6 +478,7 @@ a.btn:hover{border-color:var(--muted)}
 <script src="/fiddle/vocab.js"></script>
 <script type="module">
 import { countsAsHeard } from "/fiddle/hearings.js";
+import { keyOptions, keyLabel, keyMatches, keyQuery, UNKNOWN } from "/fiddle/keys.js";
 
 // Stored numbers: 0, 1, 2 as before; 3 (Played, not maintaining) was added later and is shown between 1 and 2.
 const KNOW = ["Memorized","Played, still learning","Not played yet","Played, not maintaining"];
@@ -483,11 +493,11 @@ const PENDING_KEY = "tunebook.pending.v1";
 let state = { editor:false, viewer:false, editingEnabled:false, googleClientId:null, tunes:[], open:[], working_notes:"", media:[], links:[] };
 
 const $ = id => document.getElementById(id);
-const rowsEl = $("rows"), q = $("q"), sortEl = $("sort"), primaryOnlyEl = $("primaryOnly"), highInterestOnlyEl = $("highInterestOnly");
+const rowsEl = $("rows"), q = $("q"), sortEl = $("sort"), primaryOnlyEl = $("primaryOnly"), highInterestOnlyEl = $("highInterestOnly"), starFirstEl = $("starFirst");
 // The book opens on the tunes Nate knows: memorized and still learning (not the ones he's stopped maintaining) (indices into KNOW). "Clear" in the
 // Status filter shows every tune, including the large "Not played yet" backlog from the community session lists.
 const DEFAULT_KNOW = ["0", "1"];
-const filterGenres = new Set(), filterKnow = new Set(DEFAULT_KNOW), filterTypes = new Set(), filterTags = new Set(), filterHeard = new Set(), filterSession = new Set();
+const filterGenres = new Set(), filterKnow = new Set(DEFAULT_KNOW), filterKeys = new Set(), filterTypes = new Set(), filterTags = new Set(), filterHeard = new Set(), filterSession = new Set();
 
 // Genre families, tune types and tags are defined in /fiddle/vocab.js (shared with the data gaps page).
 const { GENRE_TREE, GENRE_ROOTS } = window.TUNE_VOCAB;
@@ -577,6 +587,9 @@ function multiSelect(btn, panel, getOptions, selected, { allLabel, name, labelOf
 }
 const genreFilter = multiSelect($("fGenreBtn"), $("fGenrePanel"), genreFilterOptions, filterGenres,
   { allLabel: "All genres", name: "Genre", depthOf: g => genreDepth.get(g) || 0 });
+const keyFilter = multiSelect($("fKeyBtn"), $("fKeyPanel"), () => keyOptions(state.tunes), filterKeys,
+  { allLabel: "All keys", name: "Key", labelOf: keyLabel, depthOf: k => k === UNKNOWN || k.endsWith("*") ? 0 : 1,
+    joinLabel: sel => sel.length <= 3 ? sel.map(k => k === UNKNOWN ? "not known" : k.replace(" *", "").replace(" maj", " major").replace(" min", "m")).join(" + ") : `Key: ${sel.length} selected` });
 const typeFilter = multiSelect($("fTypeBtn"), $("fTypePanel"), () => researchList("type"), filterTypes, { allLabel: "All types", name: "Type" });
 const tagFilter = multiSelect($("fTagBtn"), $("fTagPanel"), () => researchList("tags"), filterTags, { allLabel: "All tags", name: "Tags" });
 const knowFilter = multiSelect($("fKnowBtn"), $("fKnowPanel"), () => KNOW_ORDER.map(String), filterKnow,
@@ -758,6 +771,7 @@ function genreList(){
 
 function fillFilters(){
   genreFilter.build();
+  keyFilter.build();
   knowFilter.build();
   heardFilter.build();
   typeFilter.build();
@@ -769,7 +783,7 @@ function fillFilters(){
 const scopeAll = () => document.querySelector('input[name="scope"]:checked')?.value === "all";
 const FILTER_DEFS = () => [
   { btn: "fKnowBtn", set: filterKnow, f: knowFilter }, { btn: "fHeardBtn", set: filterHeard, f: heardFilter },
-  { btn: "fGenreBtn", set: filterGenres, f: genreFilter }, { btn: "fTypeBtn", set: filterTypes, f: typeFilter },
+  { btn: "fGenreBtn", set: filterGenres, f: genreFilter }, { btn: "fKeyBtn", set: filterKeys, f: keyFilter }, { btn: "fTypeBtn", set: filterTypes, f: typeFilter },
   { btn: "fTagBtn", set: filterTags, f: tagFilter }, { btn: "fSessionBtn", set: filterSession, f: sessionFilter },
 ];
 // The chips row shows every filter that's on (each with an x), plus Clear all and Default view. Returns how many are on.
@@ -808,6 +822,7 @@ rowsEl.addEventListener("click", e => {
 
 function render(){
   const term = q.value.trim().toLowerCase();
+  const byKey = term ? keyQuery(term) : null;   // "D", "Em", "reel in A minor"
   const primaryOnly = primaryOnlyEl.checked;
   const genres = genreList();
   const wanted = selectedGenreSet();
@@ -815,6 +830,7 @@ function render(){
   const activeCount = renderChips();
   let list = state.tunes.filter(t => {
     if (!searchAll && filterGenres.size && !tuneGenres(t, primaryOnly).some(g => wanted.has(g))) return false;
+    if (!searchAll && filterKeys.size && !keyMatches(t.key, filterKeys)) return false;
     const r = researchByTune.get(t.id) || {};
     if (!searchAll && filterTypes.size && !filterTypes.has(r.type)) return false;
     if (!searchAll && filterTags.size && !splitList(r.tags).some(x => filterTags.has(x))) return false;
@@ -823,19 +839,21 @@ function render(){
     if (!searchAll && filterHeard.size && !heardMatches(t)) return false;
     if (!searchAll && filterSession.size && !sessionMatches(t)) return false;
     if (term){
+      if (byKey && !byKey.rest) return keyMatches(t.key, byKey.keys);
       const hay = [t.name, t.origin, t.source, t.genre, t.genres2, t.key, t.form, t.notes, t.aka,
         ...(heardByTune.get(t.id) || []).map(h => [h.o.name, h.o.series, h.o.detail, h.note].join(" ")),
         ...(r => r ? [r.type, r.genres, r.tags, r.region, r.summary, searchHistory.get(t.id) || r.history] : [])(researchByTune.get(t.id)),
         ...(refsByTune.get(t.id) || []).map(f => refLabel(f)),
         ...(sessionByTune.get(t.id) || []).map(s => s.sheet_name)].join(" ").toLowerCase();
-      if (!hay.includes(term)) return false;
+      if (!hay.includes(term) && !(byKey && hay.includes(byKey.rest) && keyMatches(t.key, byKey.keys))) return false;
     }
     return true;
   });
   const by = sortEl.value;
+  $("starFirstWrap").classList.toggle("hidden", by !== "common");
   list.sort((a, b) => {
     if (by === "name") return a.name.localeCompare(b.name);
-    if (by === "common") return popOf(b) - popOf(a) || a.name.localeCompare(b.name);
+    if (by === "common") return (starFirstEl.checked ? (b.high_interest || 0) - (a.high_interest || 0) : 0) || popOf(b) - popOf(a) || a.name.localeCompare(b.name);
     if (by === "know") return KNOW_ORDER.indexOf(a.status) - KNOW_ORDER.indexOf(b.status) || popOf(b) - popOf(a);
     if (by === "src") return a.source.localeCompare(b.source) || popOf(b) - popOf(a);
     if (by === "heard") return heardOf(b).length - heardOf(a).length || popOf(b) - popOf(a) || a.name.localeCompare(b.name);
@@ -854,7 +872,11 @@ function render(){
   const note = $("searchNote");
   const showNote = searchAll && activeCount > 0;
   if (showNote) note.textContent = `Searching every tune, ignoring your ${activeCount} active filter${activeCount === 1 ? "" : "s"}. Switch to "Within filters" to search only what's showing.`;
-  note.classList.toggle("hidden", !showNote);
+  if (byKey){
+    note.textContent = `${byKey.rest ? `“${byKey.rest}” ` : "Tunes "}in ${byKey.label}, including tunes that list it as another key.` + (showNote ? " " + note.textContent
+      : activeCount ? " Your filters still apply." : "");
+  }
+  note.classList.toggle("hidden", !showNote && !byKey);
   const rc = $("chips").querySelector(".resultcount");
   if (rc) rc.textContent = `${list.length} of ${state.tunes.length} tunes`;
   rowsEl.innerHTML = list.length ? list.map(t => {
@@ -1947,6 +1969,7 @@ function toast(msg, actionLabel, action){
 primaryOnlyEl.addEventListener("change", render);
 document.querySelectorAll('input[name="scope"]').forEach(r => r.addEventListener("change", render));
 highInterestOnlyEl.addEventListener("change", render);
+starFirstEl.addEventListener("change", render);
 
 (async function init(){
   loadPending();
