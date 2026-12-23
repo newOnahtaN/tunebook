@@ -823,6 +823,10 @@ rowsEl.addEventListener("click", e => {
 function render(){
   const term = q.value.trim().toLowerCase();
   const byKey = term ? keyQuery(term) : null;   // "D", "Em", "reel in A minor"
+  // "reel in D" means tunes that are reels (or a genre: "Irish in D"), not every tune whose history mentions one.
+  const kind = byKey ? byKey.rest.replace(/(?<=[a-z]{3})s$/, "") : "";
+  const kindsOf = t => [(researchByTune.get(t.id) || {}).type || "", ...tuneGenres(t, false)].map(x => x.toLowerCase());
+  const isKind = !!kind && state.tunes.some(t => kindsOf(t).includes(kind));
   const primaryOnly = primaryOnlyEl.checked;
   const genres = genreList();
   const wanted = selectedGenreSet();
@@ -845,7 +849,7 @@ function render(){
         ...(r => r ? [r.type, r.genres, r.tags, r.region, r.summary, searchHistory.get(t.id) || r.history] : [])(researchByTune.get(t.id)),
         ...(refsByTune.get(t.id) || []).map(f => refLabel(f)),
         ...(sessionByTune.get(t.id) || []).map(s => s.sheet_name)].join(" ").toLowerCase();
-      if (!hay.includes(term) && !(byKey && hay.includes(byKey.rest) && keyMatches(t.key, byKey.keys))) return false;
+      if (!hay.includes(term) && !(byKey && (isKind ? kindsOf(t).includes(kind) : hay.includes(byKey.rest)) && keyMatches(t.key, byKey.keys))) return false;
     }
     return true;
   });
