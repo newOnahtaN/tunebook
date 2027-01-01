@@ -99,11 +99,11 @@ MODES = [(r'mix(olydian)?', 'mixolydian'), (r'dor(ian)?', 'dorian'), (r'(maj(or)
 
 
 def spoken_key(key):
-    """'A mix' -> 'A mixolydian'; 'Em' -> 'E minor'; 'D (also G)' -> 'D major'. Empty when the key isn't known."""
+    """'A mix' -> 'A mixolydian'; 'Em' -> 'E minor'; 'D (also G)' -> 'D major'. Empty when the key isn't known or is a guess ("G?")."""
     key = re.sub(r'\(.*?\)', '', str(key or '')).replace('♯', '#').replace('♭', 'b')
-    key = re.split(r'[;,/→]| in | then ', key)[0].strip().rstrip('?').strip()
+    key = re.split(r'[;,/→]| in | then ', key)[0].strip()
     m = re.match(r'^([A-G])([#b]?)\s*(.*)$', key)
-    if not m:
+    if not m or '?' in key:
         return ''
     mode = 'major'
     for pat, name in MODES:
@@ -117,23 +117,39 @@ def spoken_name(name):
     return re.sub(r'\s+', ' ', name).strip(' .,')
 
 
+# The voice guesses these wrong. A key letter on its own is easy to mishear (E sounded like Z), so the key is always said
+# inside "in the key of ...", with each letter spelled out.
+SOUNDS = {'Québécois': 'kˌeɪbɛkwˈɑː', 'Métis': 'meɪtˈiː', 'strathspey': 'stɹaθspˈeɪ', 'schottische': 'ʃɒtˈiːʃ', 'jota': 'hˈəʊtə', 'habas': 'ˈɑːbas'}
+LETTER = {'A': 'ˈeɪ', 'B': 'bˈiː', 'C': 'sˈiː', 'D': 'dˈiː', 'E': 'ˈiː', 'F': 'ˈɛf', 'G': 'dʒˈiː'}
+
+
 class Voice:
     def __init__(self, model, voices, voice='bf_emma'):
         from kokoro_onnx import Kokoro
         self.k, self.voice = Kokoro(model, voices), voice
 
-    def say(self, name, key, out, french=False, say_as=''):
-        """Name, a breath, then the key. French titles get the French voice's pronunciation of the name only."""
-        parts = [(say_as or spoken_name(name), french)]
-        if spoken_key(key):
-            parts.append((spoken_key(key), False))
+    def sounds(self, text, lang='en-gb'):
+        return ' '.join(SOUNDS.get(w) or self.k.tokenizer.phonemize(w, lang).strip() for w in re.split(r'(' + '|'.join(SOUNDS) + r')', text) if w.strip())
+
+    def facts(self, key, kind):
+        """'A contra jig, in the key of E major.'"""
+        out, k = '', spoken_key(key)
+        if kind:
+            out = self.sounds(f"{'An' if kind[0].lower() in 'aeiou' else 'A'} {kind}")
+        if k:
+            letter, rest = k.split(' ', 1)
+            out += (', ɪn ðə' if out else 'ðə') + f' kˈiː ɒv {LETTER[letter]} {self.sounds(rest)}'
+        return out and out + '.'
+
+    def say(self, name, key, out, kind='', french=False, say_as=''):
+        """Name, a breath, then what it is and its key. French titles get the French voice's pronunciation of the name only."""
+        lang = 'fr-fr' if french else 'en-gb'
+        parts = [(self.k.tokenizer.phonemize((say_as or spoken_name(name)) + '.', lang), lang)]
+        if self.facts(key, kind):
+            parts.append((self.facts(key, kind), 'en-gb'))
         sound = []
-        for text, fr in parts:
-            lang = 'fr-fr' if fr else 'en-gb'
-            ph = self.k.tokenizer.phonemize(text + '.', lang)
-            if text is parts[-1][0] and len(parts) > 1:
-                ph = re.sub(r'^ɐ ', 'ˈeɪ ', ph)      # the letter A, not the word "a"
-            x, sr = self.k.create(ph, voice='ff_siwis' if fr else self.voice, speed=.92, lang=lang, is_phonemes=True)
+        for ph, lang in parts:
+            x, sr = self.k.create(ph, voice='ff_siwis' if lang == 'fr-fr' else self.voice, speed=.92, lang=lang, is_phonemes=True)
             keep = np.flatnonzero(np.abs(x) > .01)
             x = x[max(0, keep[0] - sr // 50):keep[-1] + sr // 10] if len(keep) else x
             sound += [x, np.zeros(int(sr * .28))]

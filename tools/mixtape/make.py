@@ -1,7 +1,7 @@
 """The mixtape job (.github/workflows/mixtape.yml). Asks the site what to do, does it, and sends the results back:
   1. listens to recordings it hasn't met and notes where the playing starts and stops;
-  2. cuts each kept recording and makes its two files, one with the name and key spoken before and after;
-  3. says the name and key of each tune for the playlists that play on the page;
+  2. cuts each kept recording and makes its two files, one with the name, kind and key spoken before and after;
+  3. says the name, kind and key of each tune for the playlists that play on the page;
   4. has the site trash files for recordings that were taken off.
 Try one file locally: python make.py sample in.m4a out.m4a "Tune name" "A mix" [start end]"""
 import base64, json, os, pathlib, subprocess, sys, tempfile, time, urllib.error, urllib.request
@@ -88,7 +88,7 @@ def main():
                 if i['version'] == 'named':
                     voice = voice or audio.Voice(str(MODELS / 'kokoro.onnx'), str(MODELS / 'voices.bin'), VOICE)
                     spoken = tmp / 'name.wav'
-                    voice.say(i['title'], i['key'], spoken, french=i['french'], say_as=i['say'])
+                    voice.say(i['title'], i['key'], spoken, kind=i['kind'], french=i['french'], say_as=i['say'])
                 out = tmp / 'out.m4a'
                 audio.join(wav, out, {'title': i['title'] + (f" ({i['n']})" if i['n'] > 1 else ''), 'genre': i['side'], 'album': 'Mixtape' + (' (with names)' if spoken else ''),
                                       'artist': 'Nate\u2019s recordings', 'comment': f"Key: {i['key']}"}, spoken)
@@ -103,7 +103,7 @@ def main():
                 break
             try:
                 voice = voice or audio.Voice(str(MODELS / 'kokoro.onnx'), str(MODELS / 'voices.bin'), VOICE)
-                voice.say(n['title'], n['key'], tmp / 'name.wav', french=n['french'], say_as=n['say'])
+                voice.say(n['title'], n['key'], tmp / 'name.wav', kind=n['kind'], french=n['french'], say_as=n['say'])
                 audio.small(tmp / 'name.wav', tmp / 'name.m4a')
                 site('POST', f"job/mixtape/name/{n['tune_id']}", (tmp / 'name.m4a').read_bytes(), {'content-type': 'audio/mp4', 'x-mix-hash': b64(n['hash'])})
             except Exception as e:
