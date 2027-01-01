@@ -649,6 +649,8 @@ suggest sessions when Nate travels.
 
 ## Log
 
+- 2027-01-01: Merged the duplicate 299 Red Prairie Dawn into 198 (request, star, link, hearsay row and Up next place).
+  Nate confirmed the mixtape's Started list includes tunes he no longer keeps up.
 - 2027-01-01: Mixtape reworked around playing on the page (F15): the hundred is chosen by local play counts, tunes he has
   started are their own playlist, and names can be spoken between tunes.
 - 2027-01-01: First version of the mixtape (F15): `/fiddle/mixtape` for choosing recordings of 100 tunes, and a nightly
