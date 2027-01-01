@@ -45,6 +45,7 @@ function environment({ schemaVersion = '9', highInterestColumn = true } = {}) {
     planning_scenarios: [],
     requests: [],
     practice: [],
+    mix_tunes: [], mix_picks: [], mix_trims: [], mix_files: [],
   };
   if (!highInterestColumn) delete tables.tunes[0].high_interest;
   const meta = new Map([

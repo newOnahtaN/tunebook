@@ -4,8 +4,9 @@
 import seed from './seed.json' with { type: 'json' };
 import { AuthError, b64u, unb64u, enc, verifyGoogleIdToken, verifyRegistration, verifyAssertion, verifyRs256Jwt, SUPPORTED_ALGS } from './auth.js';
 import { kindOf, serveType, buildIndex, matchFile } from './media.js';
-import { serviceAccount, listTree, fetchMedia, oauthConfig, exchangeCode, writerToken, whoAmI, ensureFolder, uploadFile, WRITE_SCOPE } from './drive.js';
+import { serviceAccount, listTree, fetchMedia, oauthConfig, exchangeCode, writerToken, whoAmI, ensureFolder, uploadFile, replaceFile, trashFile, WRITE_SCOPE } from './drive.js';
 import { countsAsHeard } from '../public/fiddle/hearings.js';
+import { sideOf, isFrench, fileName, SIDES, SIDE_NAME, MAX_KEEPS } from '../public/fiddle/mixtape.js';
 import { ensurePopTables, importPopularity, popScores, popularityPayload, recomputeAll, setRequestEvidence } from './popularity.js';
 
 const APEX = 'nategrimwood.com';
@@ -23,6 +24,10 @@ const RENEW_BELOW_DAYS = 300;
 const CHALLENGE_MINUTES = 5;
 const SCHEMA_VERSION = '9';
 const AUDIO_FOLDER = 'Audio from videos';          // inside the Fiddle folder; audio-only copies of videos
+const MIX_FOLDER = 'Mixtape';                       // inside the Fiddle folder; the finished mixtape. Never scanned as recordings.
+const MIX_VERSIONS = { plain: 'Just the tunes', named: 'With spoken names' };
+const MIX_SOURCES = 'Mixtape sources';              // inside the Fiddle folder; files he bought or was given for it
+const MIX_RENDER = 1;                               // raise it to make the job rebuild every mixtape file
 const JOB_AUDIENCE = 'tunebook-video-audio';        // GitHub Actions OIDC audience for the nightly job
 const MEDIA_TOKEN_HOURS = 24;
 // Alternate spellings used in Drive file names, added once when the "aka" column arrives (editable on the page).
@@ -180,6 +185,22 @@ async function initDb(env) {
     db.prepare(`CREATE TABLE IF NOT EXISTS practice (
       id INTEGER PRIMARY KEY AUTOINCREMENT, tune_id INTEGER NOT NULL, day TEXT NOT NULL, lane TEXT NOT NULL DEFAULT '',
       note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT '', UNIQUE (tune_id, day))`),
+    // The mixtape (/fiddle/mixtape). mix_tunes: what Nate changed about the list of 100 (state out/in, side), how to
+    // say a name, and what he asked Claude to look for. mix_picks: recordings he kept or passed on. src is m:<media id>
+    // or r:<ref id>; t0/t1 are where the tune starts and ends in it (null: not set), ok = he has checked the cut.
+    db.prepare(`CREATE TABLE IF NOT EXISTS mix_tunes (
+      tune_id INTEGER PRIMARY KEY, state TEXT NOT NULL DEFAULT '', side TEXT NOT NULL DEFAULT '', say TEXT NOT NULL DEFAULT '',
+      dig TEXT NOT NULL DEFAULT '', dig_at TEXT NOT NULL DEFAULT '')`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS mix_picks (
+      tune_id INTEGER NOT NULL, src TEXT NOT NULL, verdict TEXT NOT NULL, t0 REAL, t1 REAL, ok INTEGER NOT NULL DEFAULT 0,
+      ord INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL DEFAULT '', PRIMARY KEY (tune_id, src))`),
+    // Where the job thinks the playing starts and stops in a Drive recording (null: it couldn't tell).
+    db.prepare(`CREATE TABLE IF NOT EXISTS mix_trims (
+      media_id TEXT PRIMARY KEY, t0 REAL, t1 REAL, dur REAL, at TEXT NOT NULL DEFAULT '')`),
+    // The finished files in Drive. hash says what went into one, so the job only remakes what changed.
+    db.prepare(`CREATE TABLE IF NOT EXISTS mix_files (
+      tune_id INTEGER NOT NULL, src TEXT NOT NULL, version TEXT NOT NULL, drive_id TEXT NOT NULL, name TEXT NOT NULL,
+      hash TEXT NOT NULL, dur REAL, url TEXT NOT NULL DEFAULT '', made_at TEXT NOT NULL DEFAULT '', PRIMARY KEY (tune_id, src, version))`),
     // The /planning page: one row holding the whole uploaded HTML file. Owner-only; never in exports.
     db.prepare(`CREATE TABLE IF NOT EXISTS planning_page (
       id INTEGER PRIMARY KEY CHECK (id = 1), html TEXT NOT NULL, updated_at TEXT NOT NULL)`),
@@ -931,6 +952,181 @@ async function logPractice(env, body) {
   return env.DB.prepare(`SELECT id, tune_id, day, lane, note FROM practice WHERE tune_id = ? AND day = ?`).bind(tune.id, day).first();
 }
 
+// ---------------------------------------------------------------- mixtape
+
+const MIX_TABLES = ['mix_tunes', 'mix_picks', 'mix_trims', 'mix_files'];
+async function mixRows(env) {
+  const [rows, picks, trims, files] = await Promise.all(MIX_TABLES.map(t => env.DB.prepare(`SELECT * FROM ${t}`).all()));
+  return { rows: rows.results, picks: picks.results, trims: trims.results, files: files.results };
+}
+
+const seconds = v => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Math.round(Number(v) * 100) / 100;
+  if (!Number.isFinite(n) || n < 0 || n > 4 * 3600) throw new HttpError(400, 'That time is not valid.');
+  return n;
+};
+
+// PUT /mixtape/pick { tune_id, src, verdict: "keep" | "no" | null, t0, t1, ok }. null forgets it. Times and ok keep
+// their stored value when they're left out.
+async function mixPick(env, body) {
+  const tune = await getRow(env, 'tunes', Number(body?.tune_id)), src = String(body?.src || '');
+  const m = src.match(/^(m:([A-Za-z0-9_-]{10,100})|r:(\d{1,9}))$/);
+  if (!m) throw new HttpError(400, 'Unknown recording.');
+  if (body.verdict === null) {
+    await env.DB.prepare(`DELETE FROM mix_picks WHERE tune_id = ? AND src = ?`).bind(tune.id, src).run();
+    return { tune_id: tune.id, src, verdict: null };
+  }
+  const found = m[2] ? await env.DB.prepare(`SELECT id FROM media WHERE id = ?`).bind(m[2]).first()
+    : await env.DB.prepare(`SELECT id FROM refs WHERE id = ? AND tune_id = ?`).bind(Number(m[3]), tune.id).first();
+  if (!found) throw new HttpError(404, 'That recording is gone. Reload the page.');
+  const mine = (await env.DB.prepare(`SELECT * FROM mix_picks WHERE tune_id = ?`).bind(tune.id).all()).results, was = mine.find(p => p.src === src);
+  const verdict = body.verdict ?? was?.verdict;
+  if (!['keep', 'no'].includes(verdict)) throw new HttpError(400, 'verdict must be keep, no or null.');
+  const others = mine.filter(p => p.verdict === 'keep' && p.src !== src);
+  if (verdict === 'keep' && others.length >= MAX_KEEPS) throw new HttpError(400, `A tune can have ${MAX_KEEPS} recordings. Take one off first.`);
+  const t0 = 't0' in body ? seconds(body.t0) : was?.t0 ?? null, t1 = 't1' in body ? seconds(body.t1) : was?.t1 ?? null;
+  if (t0 !== null && t1 !== null && t1 - t0 < 3) throw new HttpError(400, 'The end has to come after the start.');
+  const ord = was?.verdict === 'keep' ? was.ord : Math.max(0, ...others.map(p => p.ord)) + 1;
+  await env.DB.prepare(`INSERT OR REPLACE INTO mix_picks (tune_id, src, verdict, t0, t1, ok, ord, updated_at) VALUES (?,?,?,?,?,?,?,?)`)
+    .bind(tune.id, src, verdict, t0, t1, ('ok' in body ? body.ok : was?.ok) ? 1 : 0, ord, new Date().toISOString()).run();
+  return env.DB.prepare(`SELECT * FROM mix_picks WHERE tune_id = ? AND src = ?`).bind(tune.id, src).first();
+}
+
+// PUT /mixtape/tune { tune_id, state: "" | "in" | "out", side, say, dig }. Anything left out stays as it was.
+async function mixTune(env, body) {
+  const tune = await getRow(env, 'tunes', Number(body?.tune_id));
+  const was = await env.DB.prepare(`SELECT * FROM mix_tunes WHERE tune_id = ?`).bind(tune.id).first();
+  const row = { state: '', side: '', say: '', dig: '', dig_at: '', ...was };
+  for (const f of ['state', 'side', 'say', 'dig']) if (f in body) row[f] = clean('text', body[f]).slice(0, 300);
+  if (!['', 'in', 'out'].includes(row.state) || (row.side && !SIDES.includes(row.side))) throw new HttpError(400, 'That change is not valid.');
+  if ('dig' in body) row.dig_at = row.dig ? new Date().toISOString() : '';
+  await env.DB.prepare(`INSERT OR REPLACE INTO mix_tunes (tune_id, state, side, say, dig, dig_at) VALUES (?,?,?,?,?,?)`)
+    .bind(tune.id, row.state, row.side, row.say, row.dig, row.dig_at).run();
+  return env.DB.prepare(`SELECT * FROM mix_tunes WHERE tune_id = ?`).bind(tune.id).first();
+}
+
+// POST /mixtape/upload?tune_id=&name=&src=  body: an audio file Nate bought or was given. It's saved to Drive, becomes a
+// recording of the tune, and is kept on the mixtape in place of src (the YouTube pick it stands in for, if given).
+async function mixUpload(ctx) {
+  const { env, request, url } = ctx, q = url.searchParams;
+  const tune = await getRow(env, 'tunes', Number(q.get('tune_id'))), src = q.get('src') || '';
+  const name = (q.get('name') || '').replace(/[\\/:*?"<>|]+/g, '-').trim().slice(-120);
+  if (kindOf(name, '') !== 'audio') throw new HttpError(400, 'That doesn\'t look like an audio file.');
+  if (Number(request.headers.get('content-length') || 0) > 90e6) throw new HttpError(413, 'That file is too big (90 MB at most).');
+  const bytes = await request.arrayBuffer();
+  if (bytes.byteLength < 1000) throw new HttpError(400, 'That file is empty.');
+  const w = await writer(env);
+  if (!w) throw new HttpError(409, 'Saving to Drive isn\'t turned on. Turn it on in the tune book under Drive recordings.');
+  let f;
+  try { f = await uploadFile(w.cfg, w.token, await ensureFolder(w.cfg, w.token, env.DRIVE_FOLDER_ID, MIX_SOURCES), name, serveType(name, ''), bytes); }
+  catch (e) { throw new HttpError(502, e.message); }
+  const now = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR REPLACE INTO media (id,name,mime,kind,size,folder,path,modified,url,first_seen) VALUES (?,?,?,?,?,?,?,?,?,?)`)
+      .bind(f.id, f.name || name, serveType(name, ''), 'audio', Number(f.size || bytes.byteLength), MIX_SOURCES, MIX_SOURCES, f.modifiedTime || now, f.webViewLink || '', now),
+    env.DB.prepare(`INSERT OR IGNORE INTO media_links (media_id, tune_id, state, source, created_at) VALUES (?,?,1,'manual',?)`).bind(f.id, tune.id, now),
+  ]);
+  if (src) await env.DB.prepare(`DELETE FROM mix_picks WHERE tune_id = ? AND src = ?`).bind(tune.id, src).run();
+  return mixPick(env, { tune_id: tune.id, src: 'm:' + f.id, verdict: 'keep' });
+}
+
+// What the finished mixtape should hold: two files for every kept recording that exists as a file in Drive.
+// A kept YouTube pick isn't here, because there's no file to cut; the page lists those under "Needs a file".
+async function mixPlan(env) {
+  const [{ rows, picks, trims, files }, tunes, media] = await Promise.all([mixRows(env),
+    env.DB.prepare(`SELECT id, name, key, genre FROM tunes`).all(), env.DB.prepare(`SELECT id, name, size, modified, gone FROM media WHERE kind = 'audio'`).all()]);
+  const T = new Map(tunes.results.map(t => [t.id, t])), M = new Map(media.results.map(m => [m.id, m]));
+  const own = new Map(rows.map(r => [r.tune_id, r])), cut = new Map(trims.map(t => [t.media_id, t]));
+  const have = new Map(files.map(f => [`${f.tune_id} ${f.src} ${f.version}`, f])), items = [], wanted = new Set(), nth = new Map(), used = new Set();
+  for (const p of picks.filter(p => p.verdict === 'keep').sort((a, b) => a.tune_id - b.tune_id || a.ord - b.ord)) {
+    const t = T.get(p.tune_id), m = M.get(p.src.slice(2)), o = own.get(p.tune_id) || {};
+    if (!t || o.state === 'out') continue;
+    if (!p.src.startsWith('m:') || !m) continue;
+    const n = (nth.get(t.id) || 0) + 1; nth.set(t.id, n);
+    const auto = cut.get(m.id) || {}, side = o.side || sideOf(t);
+    let name = fileName(t.name, n);
+    if (used.has(name.toLowerCase())) name = fileName(`${t.name} [${t.id}]`, n);      // two different tunes with one name
+    used.add(name.toLowerCase());
+    const base = { tune_id: t.id, src: p.src, media_id: m.id, media_name: m.name, t0: p.t0 ?? auto.t0 ?? null, t1: p.t1 ?? auto.t1 ?? null,
+      title: t.name, key: t.key, side: SIDE_NAME[side], n, name };
+    for (const version of Object.keys(MIX_VERSIONS)) {
+      const k = `${t.id} ${p.src} ${version}`, f = have.get(k); wanted.add(k);
+      // A Drive file he hasn't cut keeps its old copy while it's out of reach (gone = 1), and comes back by itself.
+      if (m.gone) continue;
+      const spoken = version === 'named' ? { say: o.say || '', french: isFrench(t, side) } : {};
+      const hash = JSON.stringify([MIX_RENDER, m.id, m.modified, base.t0, base.t1, t.name, t.key, base.side, n, spoken]);
+      items.push({ ...base, ...spoken, version, hash, todo: f?.hash !== hash });
+    }
+  }
+  return { items, stale: files.filter(f => !wanted.has(`${f.tune_id} ${f.src} ${f.version}`)), files };
+}
+
+async function mixFolder(env, w, version) {
+  const k = 'mix_folder_' + version, known = await env.DB.prepare(`SELECT v FROM meta WHERE k = ?`).bind(k).first('v');
+  if (known) return known;
+  const top = await ensureFolder(w.cfg, w.token, env.DRIVE_FOLDER_ID, MIX_FOLDER), id = await ensureFolder(w.cfg, w.token, top, MIX_VERSIONS[version]);
+  await env.DB.prepare(`INSERT OR REPLACE INTO meta (k,v) VALUES (?,?)`).bind(k, id).run();
+  return id;
+}
+
+// The mixtape part of the job (tools/mixtape): GET job/mixtape says what to do, and the rest report back.
+async function mixJob(ctx, path, method) {
+  const { env, request, url } = ctx;
+  let m;
+  if (path === 'job/mixtape' && method === 'GET') {
+    const connected = !!(await env.DB.prepare(`SELECT v FROM meta WHERE k = 'drive_writer'`).first('v')) && !!oauthConfig(env);
+    const plan = await mixPlan(env), token = await signToken(ctx, 'media', { exp: Date.now() + 6 * 36e5 });
+    const link = (id, name) => `${url.origin}${API}media/${id}/${token}/${encodeURIComponent(name)}`;
+    // Recordings of a known tune whose start and end haven't been looked for yet; kept ones first.
+    const kept = new Set(plan.items.map(i => i.media_id));
+    const fresh = (await env.DB.prepare(`SELECT id, name FROM media WHERE kind = 'audio' AND gone = 0 AND ignored = 0
+      AND id NOT IN (SELECT media_id FROM mix_trims) AND (id IN (SELECT media_id FROM media_links WHERE state = 1) OR id IN (SELECT substr(src, 3) FROM mix_picks))
+      ORDER BY first_seen DESC LIMIT 400`).all()).results.sort((a, b) => kept.has(b.id) - kept.has(a.id));
+    const todo = plan.items.filter(i => i.todo);
+    return json({ connected, listen: fresh.map(f => ({ id: f.id, name: f.name, url: link(f.id, f.name) })),
+      make: todo.map(({ todo: _, ...i }) => ({ ...i, url: link(i.media_id, i.media_name) })), stale: plan.stale.length,
+      total: plan.items.length });
+  }
+  if (path === 'job/mixtape/trim' && method === 'POST') {
+    const b = await readJson(request), id = String(b?.media_id || '');
+    if (!await env.DB.prepare(`SELECT id FROM media WHERE id = ?`).bind(id).first()) throw new HttpError(404, 'Unknown recording.');
+    await env.DB.prepare(`INSERT OR REPLACE INTO mix_trims (media_id, t0, t1, dur, at) VALUES (?,?,?,?,?)`)
+      .bind(id, seconds(b.t0), seconds(b.t1), seconds(b.dur), new Date().toISOString()).run();
+    return json({ ok: true });
+  }
+  const w = await writer(env);
+  if (!w) throw new HttpError(409, 'Saving to Drive is not connected.');
+  if ((m = path.match(/^job\/mixtape\/file\/(\d+)\/(m:[A-Za-z0-9_-]{10,100})\/(plain|named)$/)) && method === 'POST') {
+    const [, tune, src, version] = m, item = (await mixPlan(env)).items.find(i => i.tune_id === Number(tune) && i.src === src && i.version === version);
+    // He changed his mind while it was being made: drop this one, the next run makes the right one.
+    if (!item || b64u(enc.encode(item.hash)) !== request.headers.get('x-mix-hash')) return json({ ok: false, changed: true });
+    if (Number(request.headers.get('content-length') || 0) > 60e6) throw new HttpError(413, 'Audio file is too big.');
+    const bytes = await request.arrayBuffer();
+    if (bytes.byteLength < 1000) throw new HttpError(400, 'Empty audio file.');
+    const old = await env.DB.prepare(`SELECT * FROM mix_files WHERE tune_id = ? AND src = ? AND version = ?`).bind(item.tune_id, src, version).first();
+    // The same Drive file gets new contents, so a playlist or an offline copy that points at it stays good.
+    let f = old ? await replaceFile(w.cfg, w.token, old.drive_id, item.name, 'audio/mp4', bytes) : null;
+    if (!f) {
+      try { f = await uploadFile(w.cfg, w.token, await mixFolder(env, w, version), item.name, 'audio/mp4', bytes); }
+      catch (e) { await env.DB.prepare(`DELETE FROM meta WHERE k = ?`).bind('mix_folder_' + version).run(); throw new HttpError(502, e.message); }
+    }
+    await env.DB.prepare(`INSERT OR REPLACE INTO mix_files (tune_id, src, version, drive_id, name, hash, dur, url, made_at) VALUES (?,?,?,?,?,?,?,?,?)`)
+      .bind(item.tune_id, src, version, f.id, item.name, item.hash, seconds(request.headers.get('x-mix-seconds')), f.webViewLink || '', new Date().toISOString()).run();
+    return json({ ok: true });
+  }
+  // Files for recordings he took off again go to Drive's trash. Only files this job made are in mix_files.
+  if (path === 'job/mixtape/tidy' && method === 'POST') {
+    const { stale } = await mixPlan(env);
+    for (const f of stale.slice(0, 20)) {
+      await trashFile(w.cfg, w.token, f.drive_id);
+      await env.DB.prepare(`DELETE FROM mix_files WHERE tune_id = ? AND src = ? AND version = ?`).bind(f.tune_id, f.src, f.version).run();
+    }
+    return json({ ok: true, trashed: Math.min(stale.length, 20), left: Math.max(0, stale.length - 20) });
+  }
+  throw new HttpError(404, 'No such job route.');
+}
+
 // ---------------------------------------------------------------- API
 
 async function api(request, env, url) {
@@ -1034,6 +1230,12 @@ async function api(request, env, url) {
     await env.DB.prepare(`DELETE FROM practice WHERE id = ?`).bind(Number(pr[1])).run();
     return json({ ok: true });
   }
+
+  // The mixtape, owner only (viewers are refused above).
+  if (path === 'mixtape' && method === 'GET') return json(await mixRows(env));
+  if (path === 'mixtape/pick' && method === 'PUT') return json(await mixPick(env, await readJson(request)));
+  if (path === 'mixtape/tune' && method === 'PUT') return json(await mixTune(env, await readJson(request)));
+  if (path === 'mixtape/upload' && method === 'POST') return json(await mixUpload(ctx), 201);
 
   // GET /queue -> { order: [tune ids] }, best first. Tunes that are no longer queueable (say, a status change was
   // undone from the history) are left out, so the list never shows a memorized tune.
@@ -1208,7 +1410,7 @@ async function api(request, env, url) {
 
   if (path === 'export.json' && method === 'GET') {
     const data = await exportData(env);
-    if (editor) data.practice = await practiceRows(env);
+    if (editor) { data.practice = await practiceRows(env); const { rows, picks } = await mixRows(env); data.mixtape = { rows, picks }; }
     return new Response(JSON.stringify(data, null, 1), { headers: {
       'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
       'content-disposition': 'attachment; filename="tune-book.json"' } });
@@ -1397,6 +1599,7 @@ async function scanDrive(env) {
   try {
     if (!env.DRIVE_FOLDER_ID) throw new Error('DRIVE_FOLDER_ID is not set in wrangler.jsonc.');
     const found = (await listTree(serviceAccount(env), env.DRIVE_FOLDER_ID))
+      .filter(f => f.path.split(' › ')[0] !== MIX_FOLDER)     // the finished mixtape is made from the recordings; it isn't one
       .map(f => ({ ...f, kind: kindOf(f.name, f.mime) })).filter(f => f.kind);
     summary.files = found.length;
     const [known, linked, tunes] = await Promise.all([
@@ -1525,6 +1728,7 @@ async function jobRoute(ctx, path, method) {
   const { env, request, url } = ctx;
   await jobAuth(ctx);
   let m;
+  if (path === 'job/mixtape' || path.startsWith('job/mixtape/')) return mixJob(ctx, path, method);
   if (path === 'job/pending' && method === 'GET') {
     const connected = !!(await env.DB.prepare(`SELECT v FROM meta WHERE k = 'drive_writer'`).first('v')) && !!oauthConfig(env);
     const rows = connected ? (await env.DB.prepare(`SELECT id, name, size, mime FROM media

@@ -159,3 +159,23 @@ export async function uploadFile(cfg, token, folderId, name, mime, bytes) {
   return driveJson(cfg, token, '/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,size,modifiedTime,webViewLink,mimeType', {
     method: 'POST', headers: { 'content-type': `multipart/related; boundary=${boundary}` }, body });
 }
+
+// New contents (and name) for a file this site uploaded earlier. Returns null if it's no longer there.
+export async function replaceFile(cfg, token, id, name, mime, bytes) {
+  const at = '/files/' + encodeURIComponent(id);
+  const r = await fetch(`${cfg.api}/drive/v3${at}?supportsAllDrives=true&fields=id,trashed`, { headers: { authorization: 'Bearer ' + token } });
+  const now = await r.json().catch(() => ({}));
+  if (r.status === 404 || now.trashed) return null;
+  if (!r.ok) throw new Error(`Drive said: ${now.error?.message || r.status}`);
+  await driveJson(cfg, token, `/upload/drive/v3${at}?uploadType=media&supportsAllDrives=true&fields=id`,
+    { method: 'PATCH', headers: { 'content-type': mime }, body: bytes });
+  return driveJson(cfg, token, `/drive/v3${at}?supportsAllDrives=true&fields=id,name,size,webViewLink`,
+    { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+}
+
+// To Drive's trash (it can be restored for 30 days). Already gone counts as done.
+export async function trashFile(cfg, token, id) {
+  const r = await fetch(`${cfg.api}/drive/v3/files/${encodeURIComponent(id)}?supportsAllDrives=true&fields=id`,
+    { method: 'PATCH', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+  if (!r.ok && r.status !== 404) throw new Error(`Drive said: ${(await r.json().catch(() => ({}))).error?.message || r.status}`);
+}
