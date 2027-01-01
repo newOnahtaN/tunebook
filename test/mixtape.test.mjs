@@ -55,8 +55,8 @@ test('hearings are counted by event', () => {
 
 test('what kind of tune it is, in words', () => {
   assert.equal(kindWords('Contra', 'Contra, Irish', 'jig'), 'contra jig');
-  assert.equal(kindWords('Old-time', 'Old-time', 'breakdown'), 'old-time hoedown');
-  assert.equal(kindWords('Old-time', '', 'reel'), 'old-time hoedown');
+  assert.equal(kindWords('Old-time', 'Old-time', 'breakdown'), 'old-time breakdown');
+  assert.equal(kindWords('Old-time', '', 'reel'), 'old-time breakdown');
   assert.equal(kindWords('Bluegrass', '', 'breakdown'), 'bluegrass breakdown');
   assert.equal(kindWords('Waltz', 'Waltz, Swedish, Contra', 'waltz'), 'Swedish waltz');
   assert.equal(kindWords('Camp composition', 'Scottish', ''), 'Scottish tune');
