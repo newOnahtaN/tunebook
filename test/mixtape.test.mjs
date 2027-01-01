@@ -1,38 +1,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createSign } from 'node:crypto';
-import { playlists, playedWords, candidates, standing, dealSet, isFrench, fileName, youtubeId, youtubeStart, flagsOf } from '../public/fiddle/mixtape.js';
+import { playlists, playedWords, heardWithBuddies, candidates, standing, dealSet, isFrench, fileName, youtubeId, youtubeStart, flagsOf } from '../public/fiddle/mixtape.js';
 import { testSite, EDITOR, VIEWER } from './helpers.mjs';
 
 const T = (id, genre, high_interest = 0, name = 'T' + id) => ({ id, genre, high_interest, name });
 
-test('the hundred is what gets played here; starred tunes nobody plays go to everything else; started tunes stand apart', () => {
+test('each side holds what one group plays; Old Time Buddies claims its tunes first; the rest of what he wants goes to everything else', () => {
   const S = (id, genre, status, extra = {}) => ({ id, genre, status, high_interest: 0, name: 'T' + id, ...extra });
   const tunes = Array.from({ length: 30 }, (_, i) => S(i + 1, 'Old-time', 2)).concat(
-    S(40, 'Old-time', 2, { high_interest: 1 }), S(41, 'Old-time', 2), S(42, 'Old-time', 0), S(43, 'Irish', 3), S(44, 'Scottish', 1),
-    S(50, 'Irish', 2), S(51, 'Irish', 2), S(52, 'Scottish', 2, { high_interest: 1 }), S(53, 'Scottish', 2), S(54, 'Scottish', 2), S(55, 'Métis', 2), S(56, 'Québécois', 2));
+    S(40, 'Old-time', 2, { high_interest: 1 }), S(41, 'Old-time', 2), S(42, 'Old-time', 0), S(43, 'Irish', 3), S(44, 'Scottish', 1), S(45, 'Irish', 0),
+    S(50, 'Irish', 2), S(51, 'Irish', 2), S(52, 'Scottish', 2, { high_interest: 1 }), S(53, 'Scottish', 2), S(54, 'Scottish', 2), S(55, 'Métis', 2), S(56, 'Québécois', 2),
+    S(60, 'Bluegrass', 2), S(61, 'Old-time', 2), S(62, 'Old-time', 2), S(63, 'Québécois', 2));
   const popularity = { ...Object.fromEntries(tunes.slice(0, 30).map(t => [t.id, { score: 5, local: .9 - t.id / 100, lists: { columbia: 40 - t.id } }])),
-    40: { score: 10 }, 41: { score: 10 }, 50: { score: 9, local: .2, lists: { couth: 1 } }, 51: { score: 5, local: .8, lists: { couth: 20 } },
+    40: { score: 10 }, 41: { score: 10 }, 45: { lists: { otb: 1 } }, 50: { score: 9, local: 1, lists: { couth: 28 } }, 51: { score: 5, local: 1, lists: { couth: 37 } },
     52: { score: 7, lists: { nwsf: 1 } }, 53: { score: 9, lists: { nwsf: 1 } }, 54: { score: 7, local: .2, lists: { nwsf: 1, couth: 1 } },
-    55: { score: 7, local: .7, lists: { quebecois: 30 } }, 56: { score: 10 } };
-  const ids = l => Object.values(l).map(x => x.map(t => t.id));
-  const L = o => playlists(tunes, { popularity, asked: new Set([41]), ...o });
+    55: { score: 7, local: .7, lists: { quebecois: 30 } }, 56: { score: 10 },
+    60: { score: 9, lists: { otb: 1 } }, 61: { score: 3, lists: {} }, 62: { score: 4, local: 1, lists: { columbia: 50, otb: 1 } }, 63: { score: 10, lists: { quebecois: 9, otb: 1 } } };
+  const heard = new Map([[61, 2], [62, 1]]);
+  const ids = l => Object.fromEntries(Object.entries(l).map(([s, x]) => [s, x.map(t => t.id)]));
+  const L = o => playlists(tunes, { popularity, heard, asked: new Set([41]), ...o });
+  const run = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   const { on, started, bench } = L();
-  assert.deepEqual(ids(on), [Array.from({ length: 25 }, (_, i) => i + 1), [54, 52, 53], [55, 56], [41, 40, 51, 50]].map((x, i) => i === 3 ? on.other.map(t => t.id) : x));
-  assert.deepEqual(new Set(on.other.slice(0, 2).map(t => t.id)), new Set([40, 41]));
-  assert.deepEqual(on.other.slice(2).map(t => t.id), [51, 50]);
-  assert.deepEqual(ids(started), [[42], [44], [], [43]]);
-  assert.deepEqual(bench.oldtime.map(t => t.id), [26, 27, 28, 29, 30]);
-  // A kept recording holds a tune's place, and taking one off lets the next one in.
-  assert.ok(L({ picks: [{ tune_id: 30, src: 'r:1', verdict: 'keep' }] }).on.oldtime.some(t => t.id === 30));
-  const out = L({ rows: [{ tune_id: 1, state: 'out', side: '' }] }).on.oldtime.map(t => t.id);
-  assert.ok(!out.includes(1)); assert.ok(out.includes(26));
-  assert.ok(L({ rows: [{ tune_id: 40, state: 'in', side: 'oldtime' }] }).on.oldtime.some(t => t.id === 40));
+  // 61 and 62 each have two signs of being played with the Buddies; 62 is also big at the Columbia City Jam.
+  assert.deepEqual(ids(on), { buddies: [62, 61, 63, 60], columbia: run(1, 25), scottish: [54, 52, 53], quebec: [55, 56], irish: [51, 50], other: [40, 41, 26, 27, 28, 29, 30] });
+  assert.deepEqual(ids(started), { buddies: [45], columbia: [], scottish: [44], quebec: [], irish: [43], other: [42] });
+  assert.deepEqual(ids(bench), { buddies: [], columbia: [], scottish: [], quebec: [], irish: [], other: [] });
+  // A kept recording holds a tune's place without moving it up, and taking a tune off lets the next one in.
+  assert.deepEqual(ids(L({ picks: [{ tune_id: 30, src: 'r:1', verdict: 'keep' }] }).on).columbia, [...run(1, 24), 30]);
+  assert.deepEqual(ids(L({ rows: [{ tune_id: 1, state: 'out', side: '' }] }).on).columbia, run(2, 26));
+  assert.ok(ids(L({ rows: [{ tune_id: 40, state: 'in', side: 'columbia' }] }).on).columbia.includes(40));
+  // No tune is ever on two sides.
+  const every = Object.values(L().on).flat(); assert.equal(new Set(every).size, every.length);
   // The same tune twice: the starred entry wins.
   tunes.find(t => t.id === 1).name = 'T40';
-  const twice = Object.values(L().on).flat().filter(t => t.name === 'T40');
-  assert.deepEqual(twice.map(t => t.id), [40]);
+  assert.deepEqual(Object.values(L().on).flat().filter(t => t.name === 'T40').map(t => t.id), [40]);
   assert.equal(playedWords(popularity[54]), 'played 1 time at Couth Buzzard session; on the NW Scottish Fiddlers list');
+  assert.equal(playedWords(popularity[62], 1), 'heard 1 time at Old Time Buddies; played 50 times at Columbia City Jam; on the Old Time Buddies list');
+});
+
+test('everything else stops at 25, and what is left over stays on its own side to be added by hand', () => {
+  const tunes = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, genre: 'Irish', status: 2, high_interest: i === 59 ? 1 : 0, name: 'T' + (i + 1) }));
+  const popularity = Object.fromEntries(tunes.map(t => [t.id, { score: 5, lists: { couth: 61 - t.id } }]));
+  const { on, bench } = playlists(tunes, { popularity });
+  assert.equal(on.irish.length, 25); assert.equal(on.other.length, 25); assert.equal(on.other[0].id, 60);
+  assert.equal(bench.irish.length, 10); assert.equal(bench.other.length, 0);
+});
+
+test('Old Time Buddies hearings are counted by meeting', () => {
+  const data = { occasions: [{ id: 1, key: 'ritz-2026-06-18' }, { id: 2, key: 'ritz-2026-10-15' }, { id: 3, key: 'camp-2026' }],
+    hearings: [{ occasion_id: 1, tune_id: 9 }, { occasion_id: 1, tune_id: 9 }, { occasion_id: 2, tune_id: 9 }, { occasion_id: 3, tune_id: 9 }, { occasion_id: 3, tune_id: 8 }, { occasion_id: 2, tune_id: null }] };
+  assert.deepEqual([...heardWithBuddies(data)], [[9, 2]]);
 });
 
 const media = (id, name, extra = {}) => ({ id, name, kind: 'audio', size: id.length, ignored: 0, ...extra });
@@ -61,12 +79,12 @@ test('his own recordings come first, then the players he named, then their circl
 });
 
 test('a set takes turns between the sides and leaves out what is settled or passed over', () => {
-  const on = { oldtime: [T(1), T(2), T(3)], scottish: [T(4), T(5)], quebec: [T(6)], other: [T(7)] };
+  const on = { buddies: [T(1), T(2), T(3)], columbia: [], scottish: [T(4), T(5)], quebec: [T(6)], irish: [], other: [T(7)] };
   const ids = (d, o) => dealSet(on, new Set(d), o).map(t => t.id);
-  assert.deepEqual(ids([]), [1, 4, 6, 7, 2]);
-  assert.deepEqual(ids([1], { start: 1 }), [4, 6, 7, 2, 5]);
+  assert.deepEqual(ids([]), [1, 4, 6, 7, 2, 5]);
+  assert.deepEqual(ids([1], { start: 1 }), [4, 6, 7, 2, 5, 3]);
   assert.deepEqual(ids([1, 4], { skip: new Set([6]), n: 9 }), [2, 5, 7, 3]);
-  assert.deepEqual(ids([], { only: 'oldtime' }), [1, 2, 3]);
+  assert.deepEqual(ids([], { only: 'buddies' }), [1, 2, 3]);
 });
 
 test('small things: links, flags, French titles and file names', () => {
