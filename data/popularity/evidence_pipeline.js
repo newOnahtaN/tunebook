@@ -44,8 +44,9 @@ const ev=[]; const lists=[];
 // ---- Columbia City Jam: full dated log. Families by full title, grouped by base title.
 const CR=csv(cc).slice(1).filter(r=>r[1]&&r[3]);
 const allNights=new Set(CR.map(r=>r[1])), recentNights=new Set(CR.filter(r=>pd(r[1])>=CUT).map(r=>r[1]));
-const fam=new Map(); for(const r of CR){ const full=nm(r[3].replace(/\b[A-Z]{4,}\b/g,' ').replace(/[()]/g,' ')); const b=base(r[3]); if(!b) continue; if(!fam.has(full)) fam.set(full,{b,rows:[],txt:''}); const f=fam.get(full); f.rows.push(r); f.txt+=' '+(r[3]+' '+r[4]).toLowerCase(); }
-const byBase=new Map(); for(const f of fam.values()){ if(!byBase.has(f.b)) byBase.set(f.b,[]); byBase.get(f.b).push(f); }
+// "Seneca Square Dance | Waiting for the Federals" is one tune with two names, so it's indexed under both.
+const fam=new Map(); for(const r of CR){ const full=nm(r[3].replace(/\b[A-Z]{4,}\b/g,' ').replace(/[()]/g,' ')); const bs=[...new Set(r[3].split('|').map(base).filter(Boolean))]; const b=bs[0]; if(!b) continue; if(!fam.has(full)) fam.set(full,{b,bs,rows:[],txt:''}); const f=fam.get(full); f.rows.push(r); f.txt+=' '+(r[3]+' '+r[4]).toLowerCase(); }
+const byBase=new Map(); for(const f of fam.values()) for(const b of f.bs){ if(!byBase.has(b)) byBase.set(b,[]); byBase.get(b).push(f); }
 const ccStat=fs=>{ const n=new Set(), rc=new Set(); let last=null; for(const f of fs) for(const r of f.rows){ n.add(r[1]); const d=pd(r[1]); if(d>=CUT) rc.add(r[1]); if(!last||d>last) last=d; } return {nights:n.size, recent:rc.size, variants:fs.length, last:iso(last)}; };
 let ccMax=0, ccRMax=0; const famStats=[...fam.values()].map(f=>ccStat([f])); for(const s of famStats){ ccMax=Math.max(ccMax,s.nights); ccRMax=Math.max(ccRMax,s.recent); }
 const ccMetric=s=>0.5*Math.log(1+s.nights)/Math.log(1+ccMax)+0.5*Math.log(1+s.recent)/Math.log(1+ccRMax);
@@ -83,6 +84,8 @@ for (const t of D.tunes) {
   const L=links.get(t.id)||new Set(), names=namesOf(t), grp=/Old-time|Bluegrass|Western swing|Waltz/.test(t.genre)?'americana':'other';
   // Columbia: exact base title, then near-spellings (one letter off), then a token match for linked tunes
   let fs=[]; for(const n of [...names, ...names.map(n=>n.replace(/^old /,''))]) if(byBase.has(n)){ fs=byBase.get(n); break; }
+  // The jam logs some tunes under more than one of their names. Count them together, unless the name is another tune in the book.
+  for(const n of names) if(byBase.has(n) && !D.tunes.some(o=>o.id!==t.id && base(o.name)===n)) fs=[...new Set(fs.concat(byBase.get(n)))];
   if(!fs.length) for(const n of names){ if(n.length<8) continue; for(const [b,list] of byBase) if(lev(n,b)===1){ fs=fs.concat(list); } if(fs.length) break; }
   else for(const n of names){ if(n.length<8) continue; for(const [b,list] of byBase) if(b!==n && lev(n,b)===1) fs=fs.concat(list); }
   if(!fs.length && L.has('columbia_city_jam')){ const a=tok(base(t.name)); let best=null,bs=0; for(const [b,list] of byBase){ const B=tok(b); const j=[...a].filter(x=>B.has(x)||[...B].some(y=>y.startsWith(x.slice(0,4)))).length/Math.max(a.size,B.size); if(j>bs){bs=j;best=list;} } if(bs>=0.6) fs=best; }
