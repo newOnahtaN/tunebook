@@ -19,6 +19,13 @@ Nate's fiddle tune book, served at <https://nategrimwood.com/fiddle>.
   next first, then popularity, with neighbours from different genre families. "Played it" writes one row per tune per
   day to the `practice` table (`GET`/`POST /fiddle/api/practice`, `DELETE /fiddle/api/practice/:id`; in the owner's
   backup only) and rests the tune. Skipping stores nothing on the server.
+- `public/fiddle/mixtape.html` (at `/fiddle/mixtape`) is where Nate picks recordings for a 100-tune playlist, owner only.
+  `public/fiddle/mixtape.js` decides which tunes are on it and which recording plays next (tested in
+  `test/mixtape.test.mjs`). Choices live in `mix_tunes` and `mix_picks` (`GET /fiddle/api/mixtape`,
+  `PUT /fiddle/api/mixtape/pick` and `/tune`, `POST /fiddle/api/mixtape/upload`; in the owner's backup only). The
+  "Mixtape" GitHub Action (`tools/mixtape`) finds where the playing starts and stops in Drive recordings, cuts and
+  levels the kept ones and saves them to Drive under `Mixtape`, plain and with the name and key spoken. Nothing is ever
+  downloaded from YouTube or a streaming service: a YouTube pick plays on the page and needs a file for the playlist.
 - `public/fiddle/keys.js` reads the free-text key field for the key filter and for searches like "reel in A minor".
 - "Asked to learn" (the `requests` table): when someone asks Nate to learn a tune, add their name on the tune's card
   or with `POST /fiddle/api/requests` `{ tune_id, person, url, note }`. That stars the tune, sets its popularity to 10

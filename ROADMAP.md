@@ -569,6 +569,34 @@ When someone asks Nate to learn a tune, adding their name to its card stars it, 
 lasts until the last request is removed, while the star and the place in Up next stay. Signed-in people see "Asked by
 ..." on the tune book and on Up next; the public sees only the badge. Stored in `requests`, included in backups.
 
+### F15. Mixtape — `building` (first version Jan 1 2027) · L
+
+**What Nate asked for (Dec 23 2026):** a playlist of local files, backed up to Drive, with 1-3 recordings of each of the
+top 100 tunes, balanced between old-time, Scottish, Québécois and "other" (very popular tunes outside those). Only the
+tune itself: no talking, no other tunes of a medley, and from a lesson only the full-speed, unbroken version. His own
+recordings first, then Alasdair Fraser, Hayden Stern, M'Gilvry Allen and their contemporaries. Two versions: just the
+recordings, and one with a pleasant voice giving the tune's name, key and mode before and after. He chooses what goes
+in, over weeks of short sittings that should feel fun.
+
+**How it works:** `/fiddle/mixtape` has three parts. *Choose* plays the best guess for a tune: "Keep this one" or "Next
+recording", in sets of five that take turns between the sides and end with playing back what he kept. *The tape* lists
+the 100, can play everything chosen so far, and lets him swap tunes in and out. *Finish* checks each cut's first and
+last seconds, and lists kept recordings that still need an audio file. Nothing is ever put on the tape for him.
+
+**Rules:**
+- Don't download from YouTube or streaming services. A YouTube pick needs a file he bought, was given or may download;
+  he adds it on the page and it takes the pick's place.
+- "Claude is looking for" (the `dig` text in `GET /fiddle/api/mixtape`) is this project's to-do list for sessions. Find
+  recordings that fit the wish, add them as `refs` with the recording-curation skill, then clear it with
+  `PUT /fiddle/api/mixtape/tune { tune_id, dig: "" }`, which brings the tune back into his sets.
+- Medley and lesson warnings come from titles only. Never describe a recording's sound as if it had been heard.
+
+**Tested on four real Drive recordings:** the start/stop finder landed within 0.3 s, also with a lesson simulated around
+them (talking, a slow pass, more talking). Accompaniment, singing or talking over the tune can fool it, so he checks.
+
+**Next:** more recordings for thin tunes, above all Québécois; his choice of voice (now Kokoro `bf_emma`, set in
+`tools/mixtape/make.py`); pronunciations (`say` on a tune) after he has heard some names.
+
 ### F7. Scheduled enrichment runs — `idea` · M
 
 A weekly scheduled session that checks /fiddle/gaps and fills core gaps without Nate asking. Needs a way for an
@@ -597,6 +625,8 @@ suggest sessions when Nate travels.
 
 ## Log
 
+- 2027-01-01: First version of the mixtape (F15): `/fiddle/mixtape` for choosing recordings of 100 tunes, and a nightly
+  GitHub Action that trims, levels and names the kept Drive recordings and saves both versions to Drive.
 - 2026-12-23: First version of practice cards (F3) at `/fiddle/practice`, a key filter and key-aware search ("Em",
   "reel in D"), and high-interest tunes first when sorting by popularity (with a checkbox to turn it off).
 - 2026-12-23: Asked to learn (F14), with tests that run the real SQL (`test/helpers.mjs`). Made Drive file matching
