@@ -56,6 +56,8 @@ test('his own recordings come first, then the players he named, then their circl
   const s = standing({ id: 1 }, data, [{ tune_id: 1, src: 'm:a', verdict: 'no', ord: 0 }, { tune_id: 1, src: 'r:3', verdict: 'keep', ord: 2 }, { tune_id: 1, src: 'r:4', verdict: 'keep', ord: 1 }, { tune_id: 9, src: 'm:dupe1', verdict: 'no', ord: 0 }]);
   assert.deepEqual(s.keeps.map(k => k.src), ['r:4', 'r:3']);
   assert.equal(s.next.src, 'm:dupe1'); assert.equal(s.left, 7);
+  // Marking where the tune starts doesn't count as having heard it.
+  assert.equal(standing({ id: 1 }, data, [{ tune_id: 1, src: 'm:a', verdict: '', t0: 4, ord: 0 }]).next.src, 'm:a');
 });
 
 test('a set takes turns between the sides and leaves out what is settled or passed over', () => {
@@ -109,6 +111,12 @@ test('picking, cutting and making files, end to end', async t => {
   assert.equal(dig.dig, 'solo fiddle, slower'); assert.ok(dig.dig_at);
   assert.equal((await call('PUT', 'mixtape/tune', { tune_id: id, say: 'la bas-trang' })).body.dig, 'solo fiddle, slower');
   assert.equal((await call('PUT', 'mixtape/tune', { tune_id: id, side: 'polka' })).status, 400);
+  // Marks outlive the decision: passing on a recording, going back to it and keeping it all leave them alone.
+  const v = (await put({ src: mine, verdict: null })).body; assert.equal(v.verdict, null);
+  const only = (await put({ src: mine, t0: 3.5 })).body;
+  assert.deepEqual([only.verdict, only.t0, only.t1], ['', 3.5, null]);
+  for (const verdict of ['no', '', 'keep']) { const r = (await put({ src: mine, verdict })).body; assert.deepEqual([r.verdict, r.t0], [verdict, 3.5]); }
+  assert.equal((await put({ src: mine, t0: null })).body.t0, null);
   assert.equal((await call('GET', 'export.json')).body.mixtape.picks.length, 2);
   for (const who of [null, VIEWER]) assert.ok(!JSON.stringify((await call('GET', 'data', undefined, who)).body).includes('solo fiddle, slower'));
   assert.equal((await call('GET', 'export.json', undefined, VIEWER)).body.mixtape, undefined);
