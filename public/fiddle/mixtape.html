@@ -78,6 +78,7 @@ input[type=text],input[type=url]{font:inherit;font-size:16px;color:var(--ink);ba
 .ends button{flex-direction:column;gap:0;line-height:1.25;padding:6px 8px}
 .ends small{color:var(--muted);font-size:12.5px}
 .ends .set{border-color:var(--pine)} .ends .set small{color:var(--pine);font-weight:600}
+.kept{margin:10px 2px 0;font-size:14px;color:var(--pine)}
 .more{display:flex;flex-wrap:wrap;gap:2px 18px;margin:10px 2px 0;font-size:14px}
 .panel{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
@@ -98,8 +99,9 @@ input[type=text],input[type=url]{font:inherit;font-size:16px;color:var(--ink);ba
 .nudge span{font-size:13.5px;min-width:42px} .nudge button{padding:4px 2px;font-size:13.5px}
 details{margin-top:14px} summary{cursor:pointer;padding:6px 0;color:var(--pine)}
 .dock{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));z-index:5}
-.dock div{max-width:608px;margin:0 auto;display:grid;grid-template-columns:1fr 1.5fr;gap:10px}
-.dock button{min-height:54px;font-size:16px;border-radius:10px}
+.dock div{max-width:608px;margin:0 auto;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.dock .keep{border:2px solid var(--pine);color:var(--pine);font-weight:600} .dock .keep[aria-pressed="true"]{background:var(--pine);color:var(--paper)}
+.dock button{min-height:54px;font-size:15px;line-height:1.2;padding:6px;border-radius:10px}
 .toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);
   padding:10px 14px;border-radius:8px;font-size:14px;display:flex;gap:14px;align-items:center;z-index:20;width:max-content;max-width:calc(100vw - 32px);box-shadow:0 4px 20px rgba(0,0,0,.2)}
 .toast button{background:none;border:0;color:var(--paper);text-decoration:underline;padding:0;font-size:14px;min-height:0;white-space:nowrap}
@@ -132,7 +134,7 @@ const store = { get(k, d){ try { return JSON.parse(localStorage.getItem("mixtape
 const LISTS = { hundred:"The hundred", started:"Started", both:"Both" };
 let which = store.get("which", "hundred"), sayNames = store.get("names", false); if (!LISTS[which]) which = "hundred";
 let data, mix, asked = new Set(), types = new Map(), lists, view = "pick";
-let set = [], at = 0, done = [], skips = new Set(), only = "", session = false;      // the sitting in progress
+let set = [], at = 0, skips = new Set(), only = "", session = false;      // the sitting in progress
 let tune = null, rec = null, adding = false, stamps = {}, panel = "", busy = false;
 let tape = null;                                                                       // what "play" is playing: { list, i }
 
@@ -252,7 +254,7 @@ function tick(){ const e = $("now"); if (e){ const s = player.time(); if (s !== 
 // ------------------------------------------------------------ choosing
 
 function begin(){
-  session = true; done = []; at = 0; tape = null;
+  session = true; at = 0; tape = null;
   set = dealSet(sides(), settled(), { n: SET, skip: skips, only, start: keepCount() % 4 });
   if (!set.length && skips.size){ skips.clear(); set = dealSet(sides(), settled(), { n: SET, only }); }
   show(set[0] || null);
@@ -294,21 +296,26 @@ async function act(fn){
   try { await fn(); } catch (e) { render(); toast("That didn\u2019t save: " + e.message); }
   busy = false; document.querySelectorAll(".dock button").forEach(b => b.disabled = false);
 }
+// Keeping and moving on are separate, so he can keep two or three recordings of a tune on the way through.
+const isKept = () => pickOf()?.verdict === "keep";
 const keep = () => act(async () => {
-  const t = tune, r = rec, was = pickOf();
-  await savePick(t, r.src, { verdict:"keep", ...body() });
-  if (!done.includes(t.id)) done.push(t.id);
-  const more = stand(t).next && keeps(t).length < MAX_KEEPS;
-  onward();
-  toast(`${t.name} is on the tape.`, ...(more ? [["Add a second version", () => { show(t); }]] : []),
-    ["Undo", async () => { await savePick(t, r.src, { verdict: was?.verdict || "" }); done = done.filter(x => x !== t.id); show(t, r.src); }]);
+  const was = isKept();
+  await savePick(tune, rec.src, { verdict: was ? "" : "keep", ...body() });
+  render(); $("live").textContent = was ? "Taken off the tape" : "Kept";
 });
-const pass = () => act(async () => {
-  const t = tune, r = rec;
-  await savePick(t, r.src, { verdict:"no", ...body() });
+// The next recording of this tune. One he didn't keep counts as passed on; a kept one stays kept.
+const nextRec = () => act(async () => {
+  const t = tune, r = rec, kept = isKept();
+  if (!kept) await savePick(t, r.src, { verdict:"no", ...body() });
   cue(stand(t).next);
-  toast("Passed on that one.", ["Go back", async () => { await savePick(t, r.src, { verdict:"" }); show(t, r.src); }]);
+  toast(kept ? "Kept that one." : "Passed on that one.", ["Go back", async () => { if (!kept) await savePick(t, r.src, { verdict:"" }); show(t, r.src); }]);
 });
+function nextTune(){
+  const t = tune, r = rec, some = keeps(t).length, back = ["Go back", () => { skips.delete(t.id); if (set.includes(t)) session = true; show(t, r?.src); }];
+  if (!some) skips.add(t.id);
+  onward();
+  toast(some ? `${some === 1 ? "One recording" : some + " recordings"} of ${t.name} kept.` : `Nothing kept for ${t.name}. It\u2019ll come around again.`, back);
+}
 
 // ------------------------------------------------------------ drawing
 
@@ -349,8 +356,8 @@ function pickHtml(){
       <p class="muted">${row.dig ? esc(row.dig) : "Ask for more, and the next time Claude works on the tape it will go looking."}</p>`}
     ${panel === "dig" || (!rec && !row.dig && panel !== "url") ? digHtml() : panel === "url" ? urlHtml() : panel === "all" ? allHtml(s, k) : ""}
     </article>
+    ${k.length ? `<p class="kept">Kept for this tune: ${s.keeps.map(x => esc(x.rec ? x.rec.kind === "drive" ? x.rec.label : x.rec.who || x.rec.label : "a recording that\u2019s gone")).join("; ")}</p>` : ""}
     <div class="more">
-      ${session && set.includes(t) ? `<button type="button" class="link" data-act="later">Not now</button>` : `<button type="button" class="link" data-act="close">Done with this tune</button>`}
       ${s.all.length > 1 ? `<button type="button" class="link" data-panel="all">All ${s.all.length} recordings</button>` : ""}
       ${rec ? `<button type="button" class="link" data-panel="dig">Ask for others</button>` : ""}
       <button type="button" class="link" data-panel="url">I have a link</button>
@@ -365,12 +372,13 @@ const allHtml = (s, k) => `<div class="panel"><ul class="list">${s.all.map(c => 
 function home(){
   const k = keepCount(), left = all().filter(t => !settled().has(t.id)).length;
   return `<div class="card"><p class="name" style="font-size:26px">${k ? `${k} on the tape, ${left} to go` : which === "started" ? "The tunes you\u2019ve started" : "Pick a recording for each tune"}</p>
-    <p>I play you my best guess for a tune. Keep it, or hear the next one. ${SET} tunes makes a set, then you can play back what you picked.</p>
+    <p>I play you my best guess for a tune. Keep as many of its recordings as you like (up to ${MAX_KEEPS}), then go on to the next tune. ${SET} tunes makes a set, then you can play back what you picked.</p>
     <div class="chips" role="group" aria-label="Which side">${[["", "All four sides"], ...SIDES.map(s => [s, SIDE_NAME[s]])].map(([v, l]) => `<button type="button" data-only="${v}" aria-pressed="${v === only}">${l}</button>`).join("")}</div>
     <button type="button" class="primary" data-act="begin" style="width:100%;min-height:54px;font-size:16px" ${left ? "" : "disabled"}>${left ? "Play me a set" : "Every tune is settled"}</button></div>`;
 }
+const setKept = () => set.filter(t => keeps(t).length);
 function setDone(){
-  const got = done.map(T);
+  const got = setKept();
   return `<div class="card"><p class="name" style="font-size:26px">${got.length ? "That\u2019s a set" : "Nothing kept this time"}</p>
     <p class="muted">${got.length ? `${esc(got.map(t => t.name).join(", "))}.` : "The tunes you passed over will come around again."}</p>
     ${got.length ? `<div class="row"><button type="button" class="primary" data-act="playset" style="flex:1;min-height:50px">${tape ? "Play it again" : "Play it back"}</button><button type="button" data-act="begin" style="flex:1">Another set</button></div>${namesHtml()}`
@@ -479,16 +487,17 @@ async function nudge(k, by){
 function render(){
   $("top").innerHTML = tabs() + (view === "fix" ? "" : sidesHtml());
   $("app").innerHTML = (view === "pick" ? pickHtml() : view === "tape" ? tapeHtml() : fixHtml())
-    + (view === "pick" && tune && rec ? `<div class="dock"><div><button type="button" data-act="pass">${pickOf()?.verdict === "keep" ? "Swap it out" : "Next recording"}</button><button type="button" class="primary" data-act="keep">${pickOf()?.verdict === "keep" ? "Save it" : "Keep this one"}</button></div></div>` : "");
+    + (view === "pick" && tune ? `<div class="dock"><div>${rec ? `<button type="button" class="keep" data-act="keep" aria-pressed="${isKept()}">${isKept() ? "\u2713 Kept" : "Keep"}</button>
+      <button type="button" data-act="nextrec">Next recording</button>` : ""}<button type="button" data-act="${session && set.includes(tune) ? "nexttune" : "close"}">${session && set.includes(tune) ? "Next tune" : "Done"}</button></div></div>` : "");
 }
 
 // ------------------------------------------------------------ doing
 
 const ACT = {
-  begin, keep, pass, home(){ session = false; tape = null; player.stop(); render(); }, close(){ session = false; tune = rec = null; player.stop(); view = "tape"; render(); },
-  later(){ skips.add(tune.id); onward(); }, unstamp(){ return mark({ t0:null, t1:null }); },
+  begin, keep, nextrec: nextRec, nexttune: nextTune, home(){ session = false; tape = null; player.stop(); render(); }, close(){ session = false; tune = rec = null; player.stop(); view = "tape"; render(); },
+  unstamp(){ return mark({ t0:null, t1:null }); },
   whole(){ start(rec, 0, null, null); return mark({ t0:0, t1: trim(rec).dur }); },
-  playset(){ playTape(tracks(done.map(T))); }, playall(){ playTape(running()); }, prev(){ playTape(tape.list, Math.max(0, tape.i - 1)); }, nexttrack(){ playTape(tape.list, tape.i + 1); }, stoptape(){ playTape([]); },
+  playset(){ playTape(tracks(setKept())); }, playall(){ playTape(running()); }, prev(){ playTape(tape.list, Math.max(0, tape.i - 1)); }, nexttrack(){ playTape(tape.list, tape.i + 1); }, stoptape(){ playTape([]); },
   async off(){ const t = tune; await saveTune(t, { state:"out" }); onward(); toast(`${t.name} is off the list.`, ["Undo", async () => { await saveTune(t, { state:"" }); view = "pick"; show(t); }]); },
   async dig(){
     const w = [...document.querySelectorAll('[data-wish][aria-pressed="true"]')].map(b => b.dataset.wish), t = tune;
@@ -531,7 +540,7 @@ document.addEventListener("change", e => { if (e.target.id === "names"){ sayName
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.id === "url") return ACT.url().catch(err => toast(err.message));
   if (view !== "pick" || !tune || !rec || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input,button,a,audio,select")) return;
-  if (e.key === "k" || e.key === "K") keep(); else if (e.key === "n" || e.key === "N" || e.key === "ArrowRight") pass();
+  if (e.key === "k" || e.key === "K") keep(); else if (e.key === "n" || e.key === "N" || e.key === "ArrowRight") nextRec(); else if (e.key === "t" || e.key === "T") document.querySelector(".dock button:last-child").click();
   else if (e.key === "[" || e.key === "]") document.querySelector(`[data-stamp="${e.key === "[" ? "t0" : "t1"}"]`)?.click();
 });
 
