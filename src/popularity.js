@@ -133,6 +133,9 @@ export async function importPopularity(db, body, validTuneIds) {
   return { lists: lists.length, evidence: rows.length, problems, ...result };
 }
 
+// How widely a tune is known beyond here, 0 to 1: The Session, published jam lists, or a little less surely, research.
+const wideOf = parts => Math.max(0, ...parts.filter(p => SOURCES[p.source]?.kind === 'online').map(p => (p.strength || 0) * (p.source === 'hearsay' ? .97 : 1)));
+
 // Scores only, keyed by tune id, for the main page.
 export async function popScores(db) {
   // lists: how often each local session played it (or 1 for a place on a club's list), for the mixtape's choice of tunes.
@@ -140,11 +143,11 @@ export async function popScores(db) {
   for (const r of (await db.prepare(`SELECT tune_id, source, value FROM pop_evidence WHERE source IN (${near.map(() => '?').join(',')})`).bind(...near).all()).results) {
     (lists[r.tune_id] ??= {})[r.source] = r.value;
   }
-  const { results } = await db.prepare(`SELECT s.tune_id, s.score, s.basis, s.curated, s.local,
+  const { results } = await db.prepare(`SELECT s.tune_id, s.score, s.basis, s.curated, s.local, s.parts,
     (SELECT COUNT(*) FROM pop_evidence e WHERE e.tune_id = s.tune_id) AS n FROM pop_scores s`).all();
   const out = {};
   // n = how many evidence rows the tune has; 0 means it hasn't been researched for popularity yet.
-  for (const r of results) out[r.tune_id] = { score: r.score, basis: r.basis, curated: !!r.curated, n: r.n, local: r.local, lists: lists[r.tune_id] };
+  for (const r of results) out[r.tune_id] = { score: r.score, basis: r.basis, curated: !!r.curated, n: r.n, local: r.local, wide: wideOf(parse(r.parts, [])), lists: lists[r.tune_id] };
   return out;
 }
 

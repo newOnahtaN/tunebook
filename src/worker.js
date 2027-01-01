@@ -6,7 +6,7 @@ import { AuthError, b64u, unb64u, enc, verifyGoogleIdToken, verifyRegistration, 
 import { kindOf, serveType, buildIndex, matchFile } from './media.js';
 import { serviceAccount, listTree, fetchMedia, oauthConfig, exchangeCode, writerToken, whoAmI, ensureFolder, uploadFile, replaceFile, trashFile, WRITE_SCOPE } from './drive.js';
 import { countsAsHeard } from '../public/fiddle/hearings.js';
-import { isFrench, fileName, SIDES, MAX_KEEPS } from '../public/fiddle/mixtape.js';
+import { isFrench, fileName, kindWords, SIDES, MAX_KEEPS } from '../public/fiddle/mixtape.js';
 import { ensurePopTables, importPopularity, popScores, popularityPayload, recomputeAll, setRequestEvidence } from './popularity.js';
 
 const APEX = 'nategrimwood.com';
@@ -1038,7 +1038,7 @@ async function mixUpload(ctx) {
 // A kept YouTube pick isn't here, because there's no file to cut; the page lists those under "Needs a file".
 async function mixPlan(env) {
   const [{ rows, picks, trims, files }, tunes, media] = await Promise.all([mixRows(env),
-    env.DB.prepare(`SELECT id, name, key, genre FROM tunes`).all(), env.DB.prepare(`SELECT id, name, size, modified, gone FROM media WHERE kind = 'audio'`).all()]);
+    env.DB.prepare(`SELECT t.id, t.name, t.key, t.genre, r.genres, r.type FROM tunes t LEFT JOIN research r ON r.tune_id = t.id`).all(), env.DB.prepare(`SELECT id, name, size, modified, gone FROM media WHERE kind = 'audio'`).all()]);
   const T = new Map(tunes.results.map(t => [t.id, t])), M = new Map(media.results.map(m => [m.id, m]));
   const own = new Map(rows.map(r => [r.tune_id, r])), cut = new Map(trims.map(t => [t.media_id, t]));
   const have = new Map(files.map(f => [`${f.tune_id} ${f.src} ${f.version}`, f])), items = [], wanted = new Set(), nth = new Map(), used = new Set();
@@ -1057,7 +1057,7 @@ async function mixPlan(env) {
       const k = `${t.id} ${p.src} ${version}`, f = have.get(k); wanted.add(k);
       // A Drive file he hasn't cut keeps its old copy while it's out of reach (gone = 1), and comes back by itself.
       if (m.gone) continue;
-      const spoken = version === 'named' ? { say: o.say || '', french: isFrench(t) } : {};
+      const spoken = version === 'named' ? { say: o.say || '', french: isFrench(t), kind: kindWords(t.genre, t.genres, t.type) } : {};
       const hash = JSON.stringify([MIX_RENDER, m.id, m.modified, base.t0, base.t1, t.name, t.key, base.side, n, spoken]);
       items.push({ ...base, ...spoken, version, hash, todo: f?.hash !== hash });
     }
@@ -1067,12 +1067,12 @@ async function mixPlan(env) {
 
 // Every tune's spoken name, and whether the stored clip still matches it.
 async function mixNames(env) {
-  const [tunes, rows, have] = await Promise.all([env.DB.prepare(`SELECT id, name, key, genre FROM tunes`).all(),
+  const [tunes, rows, have] = await Promise.all([env.DB.prepare(`SELECT t.id, t.name, t.key, t.genre, r.genres, r.type FROM tunes t LEFT JOIN research r ON r.tune_id = t.id`).all(),
     env.DB.prepare(`SELECT tune_id, say FROM mix_tunes WHERE say != ''`).all(), env.DB.prepare(`SELECT tune_id, hash FROM mix_names`).all()]);
   const say = new Map(rows.results.map(r => [r.tune_id, r.say])), old = new Map(have.results.map(r => [r.tune_id, r.hash]));
   return tunes.results.map(t => {
-    const n = { tune_id: t.id, title: t.name, key: t.key, say: say.get(t.id) || '', french: isFrench(t) };
-    const hash = JSON.stringify([MIX_RENDER, n.title, n.key, n.say, n.french]);
+    const n = { tune_id: t.id, title: t.name, key: t.key, say: say.get(t.id) || '', french: isFrench(t), kind: kindWords(t.genre, t.genres, t.type) };
+    const hash = JSON.stringify([MIX_RENDER, n.title, n.key, n.say, n.french, n.kind]);
     return { ...n, hash, todo: old.get(t.id) !== hash };
   });
 }
