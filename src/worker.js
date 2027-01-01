@@ -201,6 +201,9 @@ async function initDb(env) {
     db.prepare(`CREATE TABLE IF NOT EXISTS mix_files (
       tune_id INTEGER NOT NULL, src TEXT NOT NULL, version TEXT NOT NULL, drive_id TEXT NOT NULL, name TEXT NOT NULL,
       hash TEXT NOT NULL, dur REAL, url TEXT NOT NULL DEFAULT '', made_at TEXT NOT NULL DEFAULT '', PRIMARY KEY (tune_id, src, version))`),
+    // A tune's name and key, spoken, for the playlists on the mixtape page (audio as base64, a few seconds each).
+    db.prepare(`CREATE TABLE IF NOT EXISTS mix_names (
+      tune_id INTEGER PRIMARY KEY, hash TEXT NOT NULL, audio TEXT NOT NULL, at TEXT NOT NULL DEFAULT '')`),
     // The /planning page: one row holding the whole uploaded HTML file. Owner-only; never in exports.
     db.prepare(`CREATE TABLE IF NOT EXISTS planning_page (
       id INTEGER PRIMARY KEY CHECK (id = 1), html TEXT NOT NULL, updated_at TEXT NOT NULL)`),
@@ -1054,12 +1057,24 @@ async function mixPlan(env) {
       const k = `${t.id} ${p.src} ${version}`, f = have.get(k); wanted.add(k);
       // A Drive file he hasn't cut keeps its old copy while it's out of reach (gone = 1), and comes back by itself.
       if (m.gone) continue;
-      const spoken = version === 'named' ? { say: o.say || '', french: isFrench(t, side) } : {};
+      const spoken = version === 'named' ? { say: o.say || '', french: isFrench(t) } : {};
       const hash = JSON.stringify([MIX_RENDER, m.id, m.modified, base.t0, base.t1, t.name, t.key, base.side, n, spoken]);
       items.push({ ...base, ...spoken, version, hash, todo: f?.hash !== hash });
     }
   }
   return { items, stale: files.filter(f => !wanted.has(`${f.tune_id} ${f.src} ${f.version}`)), files };
+}
+
+// Every tune's spoken name, and whether the stored clip still matches it.
+async function mixNames(env) {
+  const [tunes, rows, have] = await Promise.all([env.DB.prepare(`SELECT id, name, key, genre FROM tunes`).all(),
+    env.DB.prepare(`SELECT tune_id, say FROM mix_tunes WHERE say != ''`).all(), env.DB.prepare(`SELECT tune_id, hash FROM mix_names`).all()]);
+  const say = new Map(rows.results.map(r => [r.tune_id, r.say])), old = new Map(have.results.map(r => [r.tune_id, r.hash]));
+  return tunes.results.map(t => {
+    const n = { tune_id: t.id, title: t.name, key: t.key, say: say.get(t.id) || '', french: isFrench(t) };
+    const hash = JSON.stringify([MIX_RENDER, n.title, n.key, n.say, n.french]);
+    return { ...n, hash, todo: old.get(t.id) !== hash };
+  });
 }
 
 async function mixFolder(env, w, version) {
@@ -1086,13 +1101,21 @@ async function mixJob(ctx, path, method) {
     const todo = plan.items.filter(i => i.todo);
     return json({ connected, listen: fresh.map(f => ({ id: f.id, name: f.name, url: link(f.id, f.name) })),
       make: todo.map(({ todo: _, ...i }) => ({ ...i, url: link(i.media_id, i.media_name) })), stale: plan.stale.length,
-      total: plan.items.length });
+      names: (await mixNames(env)).filter(n => n.todo).map(({ todo: _, ...n }) => n), total: plan.items.length });
   }
   if (path === 'job/mixtape/trim' && method === 'POST') {
     const b = await readJson(request), id = String(b?.media_id || '');
     if (!await env.DB.prepare(`SELECT id FROM media WHERE id = ?`).bind(id).first()) throw new HttpError(404, 'Unknown recording.');
     await env.DB.prepare(`INSERT OR REPLACE INTO mix_trims (media_id, t0, t1, dur, at) VALUES (?,?,?,?,?)`)
       .bind(id, seconds(b.t0), seconds(b.t1), seconds(b.dur), new Date().toISOString()).run();
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^job\/mixtape\/name\/(\d+)$/)) && method === 'POST') {
+    const n = (await mixNames(env)).find(n => n.tune_id === Number(m[1]));
+    if (!n || b64u(enc.encode(n.hash)) !== request.headers.get('x-mix-hash')) return json({ ok: false, changed: true });
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    if (bytes.length < 500 || bytes.length > 400000) throw new HttpError(400, 'That is not a spoken name.');
+    await env.DB.prepare(`INSERT OR REPLACE INTO mix_names (tune_id, hash, audio, at) VALUES (?,?,?,?)`).bind(n.tune_id, n.hash, b64u(bytes), new Date().toISOString()).run();
     return json({ ok: true });
   }
   const w = await writer(env);
@@ -1236,6 +1259,13 @@ async function api(request, env, url) {
   if (path === 'mixtape/pick' && method === 'PUT') return json(await mixPick(env, await readJson(request)));
   if (path === 'mixtape/tune' && method === 'PUT') return json(await mixTune(env, await readJson(request)));
   if (path === 'mixtape/upload' && method === 'POST') return json(await mixUpload(ctx), 201);
+
+  const mn = path.match(/^mixtape\/name\/(\d+)$/);
+  if (mn && method === 'GET') {
+    const row = await env.DB.prepare(`SELECT audio FROM mix_names WHERE tune_id = ?`).bind(Number(mn[1])).first();
+    if (!row) throw new HttpError(404, 'That name has not been recorded yet.');
+    return new Response(unb64u(row.audio), { headers: { 'content-type': 'audio/mp4', 'cache-control': 'private, max-age=86400' } });
+  }
 
   // GET /queue -> { order: [tune ids] }, best first. Tunes that are no longer queueable (say, a status change was
   // undone from the history) are left out, so the list never shows a memorized tune.

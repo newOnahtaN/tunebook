@@ -135,11 +135,16 @@ export async function importPopularity(db, body, validTuneIds) {
 
 // Scores only, keyed by tune id, for the main page.
 export async function popScores(db) {
-  const { results } = await db.prepare(`SELECT s.tune_id, s.score, s.basis, s.curated,
+  // lists: how often each local session played it (or 1 for a place on a club's list), for the mixtape's choice of tunes.
+  const near = Object.keys(SOURCES).filter(k => ['local', 'curated'].includes(SOURCES[k].kind)), lists = {};
+  for (const r of (await db.prepare(`SELECT tune_id, source, value FROM pop_evidence WHERE source IN (${near.map(() => '?').join(',')})`).bind(...near).all()).results) {
+    (lists[r.tune_id] ??= {})[r.source] = r.value;
+  }
+  const { results } = await db.prepare(`SELECT s.tune_id, s.score, s.basis, s.curated, s.local,
     (SELECT COUNT(*) FROM pop_evidence e WHERE e.tune_id = s.tune_id) AS n FROM pop_scores s`).all();
   const out = {};
   // n = how many evidence rows the tune has; 0 means it hasn't been researched for popularity yet.
-  for (const r of results) out[r.tune_id] = { score: r.score, basis: r.basis, curated: !!r.curated, n: r.n };
+  for (const r of results) out[r.tune_id] = { score: r.score, basis: r.basis, curated: !!r.curated, n: r.n, local: r.local, lists: lists[r.tune_id] };
   return out;
 }
 

@@ -45,7 +45,7 @@ function environment({ schemaVersion = '9', highInterestColumn = true } = {}) {
     planning_scenarios: [],
     requests: [],
     practice: [],
-    mix_tunes: [], mix_picks: [], mix_trims: [], mix_files: [],
+    mix_tunes: [], mix_picks: [], mix_trims: [], mix_files: [], mix_names: [],
   };
   if (!highInterestColumn) delete tables.tunes[0].high_interest;
   const meta = new Map([
@@ -236,11 +236,11 @@ test('authenticated JSON backups retain personal and research refs', async () =>
 
 test('the data payload carries each tune\'s popularity score and badge', async () => {
   const env = environment();
-  env.tables.pop_scores = [{ tune_id: 1, score: 7, basis: 'local + online', curated: 1, n: 3 }];
+  env.tables.pop_scores = [{ tune_id: 1, score: 7, basis: 'local + online', curated: 1, n: 3, local: .5 }];
   const response = await get('data', undefined, env);
   assert.equal(response.status, 200);
   const data = await response.json();
-  assert.deepEqual(data.popularity, { 1: { score: 7, basis: 'local + online', curated: true, n: 3 } });
+  assert.deepEqual(data.popularity, { 1: { score: 7, basis: 'local + online', curated: true, n: 3, local: .5 } });
 });
 
 test('signed-out readers cannot download a private JSON backup', async () => {
