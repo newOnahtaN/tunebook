@@ -581,17 +581,29 @@ in, over weeks of short sittings that should feel fun.
 
 **Changed by Nate, Jan 1 2027:** playing on the page, online only, is the real thing now, because most of the recordings he
 wants exist only on YouTube. Drive files are an optional extra. There are three playlists:
-- *The hundred:* tunes he hasn't started, 25 a side, chosen by how much other people around here play them (his top
-  priority). Old-time goes by Columbia City Jam nights, Québécois by the PNW Québécois session's counts, Scottish by the
-  NW Scottish Fiddlers list (no counts, so ties go to starred, then widely popular tunes).
-- *Everything else* holds what he starred or was asked to learn that isn't played much locally, from any tradition; the
-  most-played Irish and other tunes fill the rest.
-- *Started:* every tune he has begun (status 0, 1 or 3). It never shares a tune with the hundred. *Both* plays the two together.
+- *Not started* (called "the hundred" until the six sides below): up to 150 tunes he hasn't begun, 25 a side, chosen by
+  how much other people around here play them (his top priority).
+- *Started:* every tune he has begun (status 0, 1 or 3), on the same sides. It never shares a tune with *Not started*.
+- *Both* plays the two together.
+
+**Six sides (Nate, Jan 1 2027).** Each tune is on one side only, and Old Time Buddies picks first because that jam matters
+most to him:
+1. *Old Time Buddies* (Ritz's jam): any tradition, on its tune list or logged at a meeting (occasions with `ritz-` keys).
+   Ordered by how many of those signals a tune has.
+2. *Columbia City Old Time Jam*: by nights played.
+3. *Scottish*: the NW Scottish Fiddlers list (no counts, so ties go to starred, then widely popular tunes).
+4. *Québécois*: by the PNW Québécois session's play counts.
+5. *Irish Tunes (Couth Buzzard)*: by that session's play counts.
+6. *Everything else*: what he starred or was asked to learn that isn't on a side above, then the most popular of the rest.
+
+A popular local tune that isn't in the book gets added, with research, in any tradition (Nate, Jan 1 2027). When the play
+counts are refreshed, check the top of each sheet for new ones: enough to fill 25 a side with a few to spare.
+
 The rules are in `playlists()` in `public/fiddle/mixtape.js`. A switch says each tune's name and key before and after it;
 the nightly job makes those clips (`mix_names`).
 
 **How it works:** `/fiddle/mixtape` has three parts. *Choose* plays the best guess for a tune: "Keep" (up to three),
-"Next recording" or "Next tune", in sets of five that take turns between the sides and end with playing back what he kept. *The tape* lists
+"Next recording" or "Next tune", in sets of six that take turns between the sides and end with playing back what he kept. *The tape* lists
 the tunes, can play everything chosen so far, and lets him swap tunes in and out. *Finish* checks each cut's first and
 last seconds, and lists kept recordings that still need an audio file. Nothing is ever put on the tape for him.
 
@@ -649,6 +661,17 @@ suggest sessions when Nate travels.
 
 ## Log
 
+- 2027-01-01: Mixtape has six sides (F15): Old Time Buddies (now also using the logged meetings), Columbia City Old Time
+  Jam, Scottish, Québécois, Irish Tunes (Couth Buzzard) and Everything else. Added 20 locally popular tunes with research:
+  301-307 and 311-314 (Columbia City), 308 Cold Frosty Morning and 309 Lost Indian (Old Time Buddies list), 310, 319 and
+  320 (Couth Buzzard), 315-318 (Québécois). Open identities: which Cold Frosty Morning and Lost Indian the Buddies play,
+  and whether James Bryan's Alabama Gals is Buffalo Gals. The popularity pipeline now counts a Columbia City tune under
+  all of its names (288 was getting none), reads The Session's data from its new home (Git LFS), refuses to run without
+  it, and keeps the club rows Nate added by hand. The Old Time Buddies name is used everywhere on the site.
+- 2027-01-01: Restored the Aug 27 Old Time Buddies hearings. The Sep 28 fix for Red Haired Boy had replaced that night's
+  whole list (`/hearings/import` replaces an occasion's hearings, so always resend all of them). Back: Cherokee Shuffle,
+  Bound to Have a Little Fun, Belle of Lexington, Old Chattanooga, Waverly and Step Around Johnny. Identified the open
+  title "Kid and the Bacon" by name as 321 Kidd and the Bacon (Gusty Wallace, in the Columbia City log); confirm by ear.
 - 2027-01-01: Mixtape: Keep, Next recording and Next tune are separate buttons, so several recordings of a tune can be
   kept in one pass (Nate's request).
 - 2027-01-01: Mixtape start and end marks save when they're made (Nate's report: "Next recording" lost them).
