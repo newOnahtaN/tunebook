@@ -38,6 +38,7 @@ const TYPE_INFO = {
   "slow air": "A slow, free-time melody played expressively rather than for dancing, often from a song. The player shapes the rhythm like a singer.",
   "song tune": "An instrumental version of a song's melody. The words usually still exist and shape the phrasing.",
   jota: "A lively Spanish folk dance from Aragon and Castile in quick triple time (3/4 or 6/8), traditionally with castanets.",
+  habas: "Habas verdes, an old round dance from Castile in northern Spain, with a lilting swung rhythm.",
   schottische: "A 4/4 couples dance tune with a dotted, skipping rhythm, slower than a reel. Common in Scandinavian, Scottish and old-time dances.",
 };
 // Style tags. Reuse these spellings; add new ones sparingly.

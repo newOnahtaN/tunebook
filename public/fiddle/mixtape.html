@@ -122,7 +122,7 @@ details{margin-top:14px} summary{cursor:pointer;padding:6px 0;color:var(--pine)}
 <script type="module">
 // The mixtape (F15 in ROADMAP.md): six lists of tunes, and Nate's choice of recording for each. What's on it and which recording
 // plays next is decided in mixtape.js; this file draws it and runs the players.
-import { SIDES, SIDE_NAME, MAX_KEEPS, playlists, standing, dealSet, clock, homeSide, heardWithBuddies, playedWords } from "/fiddle/mixtape.js";
+import { SIDES, SIDE_NAME, MAX_KEEPS, playlists, standing, dealSet, clock, homeSide, heardAt, playedWords, kindWords } from "/fiddle/mixtape.js";
 
 const API = "/fiddle/api/";
 const $ = id => document.getElementById(id);
@@ -161,9 +161,9 @@ async function load(){
     return false;
   }
   mix = await api("GET", "mixtape");
-  types = new Map((data.research || []).map(r => [r.tune_id, r.type]));
+  types = new Map((data.research || []).map(r => [r.tune_id, r]));
   asked = new Set((data.requests || []).map(r => r.tune_id));
-  heard = heardWithBuddies(data);
+  heard = heardAt(data);
   sort();
   return true;
 }
@@ -346,7 +346,7 @@ function pickHtml(){
   return `<article class="card ${side(t)}">
     <div class="kind">${SIDE_NAME[side(t)]}<span>${place}</span></div>
     <h2 class="name">${esc(t.name)}</h2>
-    <p class="what">${esc([t.key && t.key !== "?" ? t.key : "", types.get(t.id)].filter(Boolean).join(" \u00b7 "))}${t.high_interest ? " \u00b7 \u2605" : ""}${whyHere(t) ? `<br><small>${esc(whyHere(t))}</small>` : ""}</p>
+    <p class="what">${esc([t.key && t.key !== "?" ? t.key : "", kindWords(t.genre, types.get(t.id)?.genres, types.get(t.id)?.type)].filter(Boolean).join(" \u00b7 "))}${t.high_interest ? " \u00b7 \u2605" : ""}${whyHere(t) ? `<br><small>${esc(whyHere(t))}</small>` : ""}</p>
     ${rec ? `<p class="rec">${esc(rec.label)}</p><p class="who">${recLine(rec)}</p>
       ${rec.medley ? `<span class="hint">Might be a set of tunes: mark just this one</span>` : ""}${rec.lesson ? `<span class="hint">Might be a lesson: mark the full-speed part</span>` : ""}
       ${rec.kind === "link" ? "" : `<div class="ends">
@@ -416,21 +416,21 @@ function playTape(list, i = 0){
   })();
 }
 const pause = ms => new Promise(r => setTimeout(r, ms));
-// The tune's name and key, spoken. Made overnight for every tune; one that isn't ready yet is passed over in silence.
+// The tune's name, kind and key, spoken. Made overnight for every tune; one that isn't ready yet is passed over in silence.
 // It's one audio element for the whole session, because a phone only lets sound start from something he has tapped.
 const speaker = { el: new Audio(), done: null,
   say(id){ this.stop(); return new Promise(ok => {
     const end = () => { clearTimeout(t); this.done = null; ok(); }, t = setTimeout(end, 12000);
     this.done = end; this.el.onended = this.el.onerror = end; this.el.src = `${API}mixtape/name/${id}`; this.el.play().catch(end); }); },
   stop(){ this.el.pause(); this.done?.(); } };
-const namesHtml = () => `<label class="switch"><input type="checkbox" id="names" ${sayNames ? "checked" : ""}> Say each tune\u2019s name and key before and after it</label>`;
+const namesHtml = () => `<label class="switch"><input type="checkbox" id="names" ${sayNames ? "checked" : ""}> Say each tune\u2019s name, type and key before and after it</label>`;
 function tapeHtml(){
   const k = keepCount(), L = sides(), out = mix.rows.filter(r => r.state === "out").map(r => T(r.tune_id)).filter(Boolean);
-  const about = { buddies:"Heard at an Old Time Buddies jam or on its tune list. Ones with the most of both come first.",
+  const about = { buddies:"Heard at an Old Time Buddies jam or on its tune list. Ones with the most of both come first, and hearing it there counts for more than the list.",
     columbia:"The tunes played most at the Columbia City Jam, leaving out any already under Old Time Buddies.",
-    scottish:"Tunes on the NW Scottish Fiddlers list. It has no play counts, so ones also played elsewhere lead, then starred and widely played ones.",
+    scottish:"Tunes on the NW Scottish Fiddlers list. It has no play counts, so tunes you\u2019ve heard at the club, Valley of the Moon or the Pan Celtic session lead, then starred and widely played ones.",
     quebec:"The tunes played most at the PNW Qu\u00e9b\u00e9cois session.", irish:"The tunes played most at the Couth Buzzard session.",
-    other:"Tunes you starred or were asked to learn that aren\u2019t on a list above, then the most popular of the rest." };
+    other:"Tunes you starred or were asked to learn that aren\u2019t on a list above, then the best-known fiddle tunes that are left." };
   return `${k ? `<button type="button" class="primary" data-act="playall" style="width:100%;min-height:50px">Play ${which === "both" ? "both lists" : which === "started" ? "the tunes you\u2019ve started" : "the ones you haven\u2019t started"}, ${k} so far</button>${namesHtml()}${tape ? nowHtml() : ""}` : `<p class="muted">Nothing chosen here yet. Tap a tune to choose its recording.</p>`}
     ${SIDES.map(s => `<h2>${SIDE_NAME[s]}</h2>${which === "fresh" ? `<p class="muted">${about[s]}</p>` : ""}<ul class="list ${s}">${L[s].map(t => { const ks = stand(t).keeps, d = rowOf(t.id).dig;
       return `<li class="${tape && tape.list[tape.i].t === t ? "playing" : ""}"><span class="dot ${ks.length ? "on" : ""}"></span><button type="button" class="tune" data-tune="${t.id}"><div><span class="t">${esc(t.name)}</span><small>${ks.length ? ks.map(x => x.rec ? esc(x.rec.kind === "drive" ? x.rec.label : x.rec.who || x.rec.label) : "recording is gone").join("; ") : d ? "looking for more recordings" : esc(whyHere(t) || (t.high_interest ? "starred" : "not chosen"))}</small></div></button></li>`; }).join("") || `<li class="muted">None.</li>`}</ul>

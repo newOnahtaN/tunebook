@@ -12,34 +12,44 @@ const SIDE = { "Scottish":"scottish", "Shetland":"scottish", "Cape Breton":"scot
 
 // p is a tune's entry in the popularity data: { score, local, lists: { columbia: 44, nwsf: 1, ... } }. local is how much it's
 // played around here, 0 to 1. NW Scottish Fiddlers and Old Time Buddies are lists without counts. An Old Time Buddies
-// tune can also have been heard there (see heardWithBuddies).
+// tune can also have been heard there (see heardAt).
 const CLUBS = ["nwsf", "otb"];
 export const LIST_NAME = { columbia:"Columbia City Jam", quebecois:"PNW Qu\u00e9b\u00e9cois session", couth:"Couth Buzzard session", nwsf:"NW Scottish Fiddlers", otb:"Old Time Buddies" };
 const count = (p, k) => (p && p.lists && p.lists[k]) || 0;
 
-// How many Old Time Buddies meetings each tune was logged at: Map of tune id to count. data is what GET /fiddle/api/data returns.
-// Those occasions have keys like "ritz-2026-10-15", after the jam's host.
-export function heardWithBuddies(data){
-  const days = new Set((data.occasions || []).filter(o => String(o.key).startsWith("ritz-")).map(o => o.id)), at = new Map();
-  for (const h of data.hearings || []) if (h.tune_id && days.has(h.occasion_id)) at.set(h.tune_id, (at.get(h.tune_id) || new Set()).add(h.occasion_id));
-  return new Map([...at].map(([id, s]) => [id, s.size]));
+// Where he's heard each tune: Map of tune id to { otb: 2, vom: 1 }, counted by event. data is what GET /fiddle/api/data
+// returns. Old Time Buddies meetings have keys like "ritz-2026-10-15", after the jam's host.
+const EVENTS = [["ritz-", "otb"], ["nw-scottish-fiddlers-", "nwsf"], ["vom-", "vom"], ["pan-celtic-", "celtic"]];
+const EVENT_NAME = { otb:"Old Time Buddies", nwsf:"NW Scottish Fiddlers", vom:"Valley of the Moon", celtic:"the Pan Celtic session" };
+export function heardAt(data){
+  const kind = new Map((data.occasions || []).map(o => [o.id, (EVENTS.find(e => String(o.key).startsWith(e[0])) || [])[1]])), seen = new Set(), at = new Map();
+  for (const h of data.hearings || []){
+    const k = kind.get(h.occasion_id), id = h.tune_id + " " + h.occasion_id;
+    if (!k || !h.tune_id || seen.has(id)) continue;
+    seen.add(id);
+    if (!at.has(h.tune_id)) at.set(h.tune_id, {});
+    at.get(h.tune_id)[k] = (at.get(h.tune_id)[k] || 0) + 1;
+  }
+  return at;
 }
 
 const times = n => `${n} time${n === 1 ? "" : "s"}`;
 // "heard 2 times at Old Time Buddies; played 44 times at Columbia City Jam; on the NW Scottish Fiddlers list"
-export function playedWords(p, heard = 0){
+export function playedWords(p, heard = {}){
   const l = (p && p.lists) || {};
-  return [heard ? `heard ${times(heard)} at ${LIST_NAME.otb}` : "",
+  return [...Object.keys(EVENT_NAME).filter(k => heard[k]).map(k => `heard ${heard[k] > 1 ? times(heard[k]) + " " : ""}at ${EVENT_NAME[k]}`),
     ...Object.keys(LIST_NAME).filter(k => l[k] && !CLUBS.includes(k)).sort((a, b) => l[b] - l[a]).map(k => `played ${times(l[k])} at ${LIST_NAME[k]}`),
-    ...[...CLUBS].reverse().filter(k => l[k]).map(k => `on the ${LIST_NAME[k]} list`)].filter(Boolean).join("; ");
+    ...[...CLUBS].reverse().filter(k => l[k]).map(k => `on the ${LIST_NAME[k]} list`)].join("; ");
 }
 
 // Each tune belongs to one side. Old Time Buddies comes first, whatever the tradition, because it matters most to him.
-// Then the tune's own tradition, and for a tune from elsewhere (M\u00e9tis, a waltz) the session that plays it most.
-export function homeSide(t, p, heard = 0){
-  if (heard || count(p, "otb")) return "buddies";
+// Then the tune's own tradition, and for a tune from elsewhere (M\u00e9tis, a waltz) the Scottish club if it plays it, or
+// else the session that plays it most.
+export function homeSide(t, p, heard = {}){
+  if (heard.otb || count(p, "otb")) return "buddies";
   if (SIDE[t.genre]) return SIDE[t.genre];
   if (/^(Old-time|Bluegrass)$/.test(t.genre)) return count(p, "columbia") ? "columbia" : "other";
+  if (heard.nwsf || count(p, "nwsf")) return "scottish";
   const top = [["columbia", "columbia"], ["quebecois", "quebec"], ["couth", "irish"]].sort((a, b) => count(p, b[0]) - count(p, a[0]))[0];
   return count(p, top[0]) ? top[1] : "other";
 }
@@ -48,23 +58,25 @@ export function homeSide(t, p, heard = 0){
 //   started  every tune he has begun (memorized, learning, or played and let go), however many that is.
 //   on       up to 25 a side of tunes he hasn't begun, ordered by what other people around here play.
 // "Everything else" holds the tunes he starred or was asked to learn that didn't make another side, whatever their
-// tradition; then the most popular tunes that are left fill it up. A tune with a kept recording always has its place.
+// tradition; then the best-known tunes that are left, by how widely they're played everywhere (wide), fill it up. A tune with a kept recording always has its place.
 // rows: [{ tune_id, state: "out"|"in"|"", side }]; picks: [{ tune_id, src, verdict }]; asked: Set of tune ids;
-// heard: what heardWithBuddies returns.
+// heard: what heardAt returns.
 export function playlists(tunes, { popularity = {}, rows = [], picks = [], asked = new Set(), heard = new Map() } = {}){
   const own = new Map(rows.map(r => [r.tune_id, r])), kept = new Set(picks.filter(p => p.verdict === "keep").map(p => p.tune_id));
-  const row = t => own.get(t.id) || {}, pop = t => popularity[t.id] || {}, met = t => heard.get(t.id) || 0;
+  const row = t => own.get(t.id) || {}, pop = t => popularity[t.id] || {}, met = t => heard.get(t.id) || {}, listed = (t, k) => count(pop(t), k) ? 1 : 0;
   const firm = t => kept.has(t.id) || row(t).state === "in";
   const keen = t => t.high_interest === 1 || asked.has(t.id);
   const local = t => pop(t).local || 0, plays = k => t => count(pop(t), k);
   // Each side's order: the first of these that tells two tunes apart decides.
   const BY = {
-    buddies: [t => met(t) + (plays("otb")(t) ? 1 : 0), keen, plays("columbia")],
+    // Times heard there plus a place on the list. Heard beats listed. Other jams have no say.
+    buddies: [t => (met(t).otb || 0) + listed(t, "otb"), t => met(t).otb ? 1 : 0],
     columbia: [local, plays("columbia")],
-    scottish: [t => plays("nwsf")(t) ? 1 : 0, local],
+    // On the club's list or played at one of its meetings, then how often he's heard it at Scottish events.
+    scottish: [t => listed(t, "nwsf") || met(t).nwsf ? 1 : 0, t => (met(t).nwsf || 0) + (met(t).vom || 0) + (met(t).celtic || 0)],
     quebec: [plays("quebecois")],
     irish: [plays("couth")],
-    other: [],
+    other: [keen, t => pop(t).wide || 0],
   };
   const order = s => (a, b) => { for (const f of [...BY[s], keen, t => pop(t).score || 0]){ const d = f(b) - f(a); if (d) return d; } return a.name.localeCompare(b.name); };
   const empty = () => Object.fromEntries(SIDES.map(s => [s, []]));
@@ -161,6 +173,18 @@ export function dealSet(lists, decided, { n = 6, skip = new Set(), only = "", st
   const out = [];
   while (out.length < n && piles.some(p => p.length)) for (const p of piles) if (p.length && out.length < n) out.push(p.shift());
   return out;
+}
+
+// ---------------------------------------------------------------- what kind of tune
+
+// "contra jig", "old-time hoedown", "Swedish waltz". t.genre is the tradition, unless it's only a dance or where he learned
+// it ("Waltz", "Camp composition"); then the first real tradition in the research does. An old-time reel and breakdown are
+// the same thing, and he calls it a hoedown.
+const NOT_A_TRADITION = ["Waltz", "Camp composition"];
+export function kindWords(genre, genres, type){
+  const all = [genre, ...String(genres || "").split(/,\s*/)].filter(g => g && !NOT_A_TRADITION.includes(g));
+  const g = all[0] || "", k = g === "Old-time" && /^(reel|breakdown)$/.test(type) ? "hoedown" : type || "tune";
+  return `${/^(Old-time|Contra|Bluegrass)$/.test(g) ? g.toLowerCase() : g} ${k}`.trim();
 }
 
 // ---------------------------------------------------------------- the finished files
