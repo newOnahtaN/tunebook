@@ -25,7 +25,7 @@ Nate's fiddle tune book, served at <https://nategrimwood.com/fiddle>.
   `test/mixtape.test.mjs`). Choices live in `mix_tunes` and `mix_picks` (`GET /fiddle/api/mixtape`,
   `PUT /fiddle/api/mixtape/pick` and `/tune`, `POST /fiddle/api/mixtape/upload`; in the owner's backup only). The
   "Mixtape" GitHub Action (`tools/mixtape`) finds where the playing starts and stops in Drive recordings, cuts and
-  levels the kept ones and saves them to Drive under `Mixtape`, plain and with the name and key spoken. Nothing is ever
+  levels the kept ones and saves them to Drive under `Mixtape`, plain and with the name, kind and key spoken. Nothing is ever
   downloaded from YouTube or a streaming service: a YouTube pick plays on the page and needs a file for the playlist.
 - `public/fiddle/keys.js` reads the free-text key field for the key filter and for searches like "reel in A minor".
 - "Asked to learn" (the `requests` table): when someone asks Nate to learn a tune, add their name on the tune's card

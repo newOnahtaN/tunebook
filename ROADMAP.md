@@ -589,18 +589,21 @@ wants exist only on YouTube. Drive files are an optional extra. There are three 
 **Six sides (Nate, Jan 1 2027).** Each tune is on one side only, and Old Time Buddies picks first because that jam matters
 most to him:
 1. *Old Time Buddies* (Ritz's jam): any tradition, on its tune list or logged at a meeting (occasions with `ritz-` keys).
-   Ordered by how many of those signals a tune has.
+   Ordered by how many of those signals a tune has; hearing it beats the list, and other jams have no say.
 2. *Columbia City Old Time Jam*: by nights played.
-3. *Scottish*: the NW Scottish Fiddlers list (no counts, so ties go to starred, then widely popular tunes).
+3. *Scottish*: the NW Scottish Fiddlers list and tunes logged at the club's meetings, whatever their tradition. The list
+   has no counts, so the order is how often he's heard the tune at the club, Valley of the Moon and the Pan Celtic session.
 4. *Québécois*: by the PNW Québécois session's play counts.
 5. *Irish Tunes (Couth Buzzard)*: by that session's play counts.
-6. *Everything else*: what he starred or was asked to learn that isn't on a side above, then the most popular of the rest.
+6. *Everything else*: what he starred or was asked to learn that isn't on a side above, then the best-known tunes left, by `wide` in
+   `popScores` (The Session, published jam lists, research; not local play). He wants only hugely popular tunes here.
 
 A popular local tune that isn't in the book gets added, with research, in any tradition (Nate, Jan 1 2027). When the play
 counts are refreshed, check the top of each sheet for new ones: enough to fill 25 a side with a few to spare.
 
-The rules are in `playlists()` in `public/fiddle/mixtape.js`. A switch says each tune's name and key before and after it;
-the nightly job makes those clips (`mix_names`).
+The rules are in `playlists()` in `public/fiddle/mixtape.js`. A switch says each tune's name, kind ("contra jig") and key before and
+after it; the nightly job makes those clips (`mix_names`). `kindWords()` picks the words; he calls an old-time reel or breakdown
+a hoedown. The voice says the first key in the key field and skips one with a question mark, so the first key must be right.
 
 **How it works:** `/fiddle/mixtape` has three parts. *Choose* plays the best guess for a tune: "Keep" (up to three),
 "Next recording" or "Next tune", in sets of six that take turns between the sides and end with playing back what he kept. *The tape* lists
@@ -661,6 +664,12 @@ suggest sessions when Nate travels.
 
 ## Log
 
+- 2027-01-01: Mixtape: the voice also says the kind of tune, and the key in a phrase ("in the key of E major"; a bare "E" was
+  heard as another letter). Checked the key and type of every tune on the list against session sheets, published settings and
+  the camp tune packet: 30-odd keys corrected or filled in, 124 is Cedar Pass by Brittany Haas (was Cedar Paths), 127 and 128
+  are Rodney Miller's, new type `habas`. New order for Old Time Buddies, Scottish and Everything else (see F15). Added 323
+  Kilfenora Jig, whose 25 Couth Buzzard plays were being counted for 62, a different tune; 6 Cumberland Gap no longer counts
+  Columbia City's versions in G and D. Open: the jam's key for 9, 189, 199 and 238, keys for 284 and 285, types for 124, 126, 129.
 - 2027-01-01: Mixtape has six sides (F15): Old Time Buddies (now also using the logged meetings), Columbia City Old Time
   Jam, Scottish, Québécois, Irish Tunes (Couth Buzzard) and Everything else. Added 20 locally popular tunes with research:
   301-307 and 311-314 (Columbia City), 308 Cold Frosty Morning and 309 Lost Indian (Old Time Buddies list), 310, 319 and
