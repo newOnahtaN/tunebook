@@ -315,7 +315,8 @@ function pickHtml(){
       ${rec.kind === "link" ? "" : `<div class="ends">
         <button type="button" data-stamp="t0" class="${t0 != null ? "set" : ""}">Tune starts here<small>${t0 != null ? clock(t0) : auto.t0 != null ? `found at ${clock(auto.t0)}` : "if there\u2019s talking first"}</small></button>
         <button type="button" data-stamp="t1" class="${t1 != null ? "set" : ""}">Tune ends here<small>${t1 != null ? clock(t1) : auto.t1 != null ? `found at ${clock(auto.t1)}` : "if it runs on"}</small></button></div>
-      ${t0 != null || t1 != null ? `<button type="button" class="link" data-act="unstamp">Clear the marks</button>` : ""}`}`
+      ${t0 != null || t1 != null ? `<button type="button" class="link" data-act="unstamp">Clear the marks</button>`
+        : auto.t0 != null && auto.dur - (auto.t1 - auto.t0) > 8 ? `<button type="button" class="link" data-act="whole">Play all ${clock(auto.dur)} of it, in case I cut too much</button>` : ""}`}`
     : `<p><b>${row.dig ? "I\u2019m looking for more of these." : s.all.length ? "That\u2019s every recording I have for this one." : "No recordings for this one yet."}</b></p>
       <p class="muted">${row.dig ? esc(row.dig) : "Ask for more, and the next time Claude works on the tape it will go looking."}</p>`}
     ${panel === "dig" || (!rec && !row.dig && panel !== "url") ? digHtml() : panel === "url" ? urlHtml() : panel === "all" ? allHtml(s, k) : ""}
@@ -436,6 +437,7 @@ function render(){
 const ACT = {
   begin, keep, pass, home(){ session = false; tape = null; player.stop(); render(); }, close(){ session = false; tune = rec = null; player.stop(); view = "tape"; render(); },
   later(){ skips.add(tune.id); onward(); }, unstamp(){ const p = pickOf(); stamps = p ? { t0:null, t1:null } : {}; render(); },
+  whole(){ stamps = { t0:0, t1: trim(rec).dur }; start(rec, 0, null, null); render(); },
   playset(){ playTape(tracks(done.map(T))); }, playall(){ playTape(running()); }, prev(){ playTape(tape.list, Math.max(0, tape.i - 1)); }, nexttrack(){ playTape(tape.list, tape.i + 1); }, stoptape(){ playTape([]); },
   async off(){ const t = tune; await saveTune(t, { state:"out" }); onward(); toast(`${t.name} is off the list.`, ["Undo", async () => { await saveTune(t, { state:"" }); view = "pick"; show(t); }]); },
   async dig(){
