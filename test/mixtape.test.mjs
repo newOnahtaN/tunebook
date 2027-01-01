@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createSign } from 'node:crypto';
-import { playlists, playedWords, heardWithBuddies, candidates, standing, dealSet, isFrench, fileName, youtubeId, youtubeStart, flagsOf } from '../public/fiddle/mixtape.js';
+import { playlists, playedWords, heardAt, kindWords, homeSide, candidates, standing, dealSet, isFrench, fileName, youtubeId, youtubeStart, flagsOf } from '../public/fiddle/mixtape.js';
 import { testSite, EDITOR, VIEWER } from './helpers.mjs';
 
 const T = (id, genre, high_interest = 0, name = 'T' + id) => ({ id, genre, high_interest, name });
@@ -13,17 +13,17 @@ test('each side holds what one group plays; Old Time Buddies claims its tunes fi
     S(50, 'Irish', 2), S(51, 'Irish', 2), S(52, 'Scottish', 2, { high_interest: 1 }), S(53, 'Scottish', 2), S(54, 'Scottish', 2), S(55, 'Métis', 2), S(56, 'Québécois', 2),
     S(60, 'Bluegrass', 2), S(61, 'Old-time', 2), S(62, 'Old-time', 2), S(63, 'Québécois', 2));
   const popularity = { ...Object.fromEntries(tunes.slice(0, 30).map(t => [t.id, { score: 5, local: .9 - t.id / 100, lists: { columbia: 40 - t.id } }])),
-    40: { score: 10 }, 41: { score: 10 }, 45: { lists: { otb: 1 } }, 50: { score: 9, local: 1, lists: { couth: 28 } }, 51: { score: 5, local: 1, lists: { couth: 37 } },
+    40: { score: 10 }, 41: { score: 10 }, 26: { score: 5, local: .64, wide: .9, lists: { columbia: 14 } }, 30: { score: 5, local: .6, wide: .95, lists: { columbia: 10 } }, 45: { lists: { otb: 1 } }, 50: { score: 9, local: 1, lists: { couth: 28 } }, 51: { score: 5, local: 1, lists: { couth: 37 } },
     52: { score: 7, lists: { nwsf: 1 } }, 53: { score: 9, lists: { nwsf: 1 } }, 54: { score: 7, local: .2, lists: { nwsf: 1, couth: 1 } },
     55: { score: 7, local: .7, lists: { quebecois: 30 } }, 56: { score: 10 },
     60: { score: 9, lists: { otb: 1 } }, 61: { score: 3, lists: {} }, 62: { score: 4, local: 1, lists: { columbia: 50, otb: 1 } }, 63: { score: 10, lists: { quebecois: 9, otb: 1 } } };
-  const heard = new Map([[61, 2], [62, 1]]);
+  const heard = new Map([[61, { otb: 2 }], [62, { otb: 1 }], [53, { nwsf: 1, vom: 1 }]]);
   const ids = l => Object.fromEntries(Object.entries(l).map(([s, x]) => [s, x.map(t => t.id)]));
   const L = o => playlists(tunes, { popularity, heard, asked: new Set([41]), ...o });
   const run = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   const { on, started, bench } = L();
-  // 61 and 62 each have two signs of being played with the Buddies; 62 is also big at the Columbia City Jam.
-  assert.deepEqual(ids(on), { buddies: [62, 61, 63, 60], columbia: run(1, 25), scottish: [54, 52, 53], quebec: [55, 56], irish: [51, 50], other: [40, 41, 26, 27, 28, 29, 30] });
+  // 61 and 62 each have two signs of being played with the Buddies. 53 is the only club tune he's heard. The best-known leftovers lead.
+  assert.deepEqual(ids(on), { buddies: [62, 61, 63, 60], columbia: run(1, 25), scottish: [53, 52, 54], quebec: [55, 56], irish: [51, 50], other: [40, 41, 30, 26, 27, 28, 29] });
   assert.deepEqual(ids(started), { buddies: [45], columbia: [], scottish: [44], quebec: [], irish: [43], other: [42] });
   assert.deepEqual(ids(bench), { buddies: [], columbia: [], scottish: [], quebec: [], irish: [], other: [] });
   // A kept recording holds a tune's place without moving it up, and taking a tune off lets the next one in.
@@ -36,7 +36,7 @@ test('each side holds what one group plays; Old Time Buddies claims its tunes fi
   tunes.find(t => t.id === 1).name = 'T40';
   assert.deepEqual(Object.values(L().on).flat().filter(t => t.name === 'T40').map(t => t.id), [40]);
   assert.equal(playedWords(popularity[54]), 'played 1 time at Couth Buzzard session; on the NW Scottish Fiddlers list');
-  assert.equal(playedWords(popularity[62], 1), 'heard 1 time at Old Time Buddies; played 50 times at Columbia City Jam; on the Old Time Buddies list');
+  assert.equal(playedWords(popularity[62], { otb: 1, vom: 2 }), 'heard at Old Time Buddies; heard 2 times at Valley of the Moon; played 50 times at Columbia City Jam; on the Old Time Buddies list');
 });
 
 test('everything else stops at 25, and what is left over stays on its own side to be added by hand', () => {
@@ -47,10 +47,20 @@ test('everything else stops at 25, and what is left over stays on its own side t
   assert.equal(bench.irish.length, 10); assert.equal(bench.other.length, 0);
 });
 
-test('Old Time Buddies hearings are counted by meeting', () => {
-  const data = { occasions: [{ id: 1, key: 'ritz-2026-06-18' }, { id: 2, key: 'ritz-2026-10-15' }, { id: 3, key: 'camp-2026' }],
-    hearings: [{ occasion_id: 1, tune_id: 9 }, { occasion_id: 1, tune_id: 9 }, { occasion_id: 2, tune_id: 9 }, { occasion_id: 3, tune_id: 9 }, { occasion_id: 3, tune_id: 8 }, { occasion_id: 2, tune_id: null }] };
-  assert.deepEqual([...heardWithBuddies(data)], [[9, 2]]);
+test('hearings are counted by event', () => {
+  const data = { occasions: [{ id: 1, key: 'ritz-2026-06-18' }, { id: 2, key: 'ritz-2026-10-15' }, { id: 3, key: 'camp-2026' }, { id: 4, key: 'vom-2026' }],
+    hearings: [{ occasion_id: 1, tune_id: 9 }, { occasion_id: 1, tune_id: 9 }, { occasion_id: 2, tune_id: 9 }, { occasion_id: 3, tune_id: 9 }, { occasion_id: 3, tune_id: 8 }, { occasion_id: 4, tune_id: 9 }, { occasion_id: 2, tune_id: null }] };
+  assert.deepEqual([...heardAt(data)], [[9, { otb: 2, vom: 1 }]]);
+});
+
+test('what kind of tune it is, in words', () => {
+  assert.equal(kindWords('Contra', 'Contra, Irish', 'jig'), 'contra jig');
+  assert.equal(kindWords('Old-time', 'Old-time', 'breakdown'), 'old-time hoedown');
+  assert.equal(kindWords('Old-time', '', 'reel'), 'old-time hoedown');
+  assert.equal(kindWords('Bluegrass', '', 'breakdown'), 'bluegrass breakdown');
+  assert.equal(kindWords('Waltz', 'Waltz, Swedish, Contra', 'waltz'), 'Swedish waltz');
+  assert.equal(kindWords('Camp composition', 'Scottish', ''), 'Scottish tune');
+  assert.equal(homeSide({ genre: 'Waltz' }, { lists: { nwsf: 1, couth: 9 } }), 'scottish');
 });
 
 const media = (id, name, extra = {}) => ({ id, name, kind: 'audio', size: id.length, ignored: 0, ...extra });
