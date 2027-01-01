@@ -1,26 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createSign } from 'node:crypto';
-import { theHundred, candidates, standing, dealSet, sideOf, isFrench, fileName, youtubeId, youtubeStart, flagsOf } from '../public/fiddle/mixtape.js';
+import { playlists, playedWords, candidates, standing, dealSet, isFrench, fileName, youtubeId, youtubeStart, flagsOf } from '../public/fiddle/mixtape.js';
 import { testSite, EDITOR, VIEWER } from './helpers.mjs';
 
 const T = (id, genre, high_interest = 0, name = 'T' + id) => ({ id, genre, high_interest, name });
 
-test('each side fills to 25: high interest, then popularity; kept tunes never fall off', () => {
-  const tunes = Array.from({ length: 40 }, (_, i) => T(i + 1, 'Old-time')).concat(T(50, 'Shetland'), T(51, 'Gaspé'), T(52, 'Irish'), T(53, 'Waltz'));
-  const popularity = Object.fromEntries(tunes.map(t => [t.id, { score: t.id === 40 ? 9 : 5 - t.id / 100 }]));
-  tunes[38].high_interest = 1;
-  const ids = (rows, picks) => theHundred(tunes, { popularity, rows, picks }).on.oldtime.map(t => t.id);
-  assert.deepEqual(ids().slice(0, 3), [39, 40, 1]);
-  assert.equal(ids().length, 25);
-  assert.ok(!ids().includes(30));
-  assert.ok(ids([], [{ tune_id: 30, src: 'r:1', verdict: 'keep' }]).includes(30));
-  assert.ok(!ids([], [{ tune_id: 30, src: 'r:1', verdict: 'no' }]).includes(30));
-  const out = ids([{ tune_id: 39, state: 'out', side: '' }]);
-  assert.ok(!out.includes(39)); assert.equal(out.length, 25);
-  const { on } = theHundred(tunes, { rows: [{ tune_id: 52, state: '', side: 'quebec' }] });
-  assert.deepEqual([on.scottish, on.quebec, on.other].map(l => l.map(t => t.id)), [[50], [51, 52], [53]]);
-  assert.equal(sideOf(T(1, 'Cape Breton')), 'scottish');
+test('the hundred is what gets played here; starred tunes nobody plays go to everything else; started tunes stand apart', () => {
+  const S = (id, genre, status, extra = {}) => ({ id, genre, status, high_interest: 0, name: 'T' + id, ...extra });
+  const tunes = Array.from({ length: 30 }, (_, i) => S(i + 1, 'Old-time', 2)).concat(
+    S(40, 'Old-time', 2, { high_interest: 1 }), S(41, 'Old-time', 2), S(42, 'Old-time', 0), S(43, 'Irish', 3), S(44, 'Scottish', 1),
+    S(50, 'Irish', 2), S(51, 'Irish', 2), S(52, 'Scottish', 2, { high_interest: 1 }), S(53, 'Scottish', 2), S(54, 'Scottish', 2), S(55, 'Métis', 2), S(56, 'Québécois', 2));
+  const popularity = { ...Object.fromEntries(tunes.slice(0, 30).map(t => [t.id, { score: 5, local: .9 - t.id / 100, lists: { columbia: 40 - t.id } }])),
+    40: { score: 10 }, 41: { score: 10 }, 50: { score: 9, local: .2, lists: { couth: 1 } }, 51: { score: 5, local: .8, lists: { couth: 20 } },
+    52: { score: 7, lists: { nwsf: 1 } }, 53: { score: 9, lists: { nwsf: 1 } }, 54: { score: 7, local: .2, lists: { nwsf: 1, couth: 1 } },
+    55: { score: 7, local: .7, lists: { quebecois: 30 } }, 56: { score: 10 } };
+  const ids = l => Object.values(l).map(x => x.map(t => t.id));
+  const L = o => playlists(tunes, { popularity, asked: new Set([41]), ...o });
+  const { on, started, bench } = L();
+  assert.deepEqual(ids(on), [Array.from({ length: 25 }, (_, i) => i + 1), [54, 52, 53], [55, 56], [41, 40, 51, 50]].map((x, i) => i === 3 ? on.other.map(t => t.id) : x));
+  assert.deepEqual(new Set(on.other.slice(0, 2).map(t => t.id)), new Set([40, 41]));
+  assert.deepEqual(on.other.slice(2).map(t => t.id), [51, 50]);
+  assert.deepEqual(ids(started), [[42], [44], [], [43]]);
+  assert.deepEqual(bench.oldtime.map(t => t.id), [26, 27, 28, 29, 30]);
+  // A kept recording holds a tune's place, and taking one off lets the next one in.
+  assert.ok(L({ picks: [{ tune_id: 30, src: 'r:1', verdict: 'keep' }] }).on.oldtime.some(t => t.id === 30));
+  const out = L({ rows: [{ tune_id: 1, state: 'out', side: '' }] }).on.oldtime.map(t => t.id);
+  assert.ok(!out.includes(1)); assert.ok(out.includes(26));
+  assert.ok(L({ rows: [{ tune_id: 40, state: 'in', side: 'oldtime' }] }).on.oldtime.some(t => t.id === 40));
+  // The same tune twice: the starred entry wins.
+  tunes.find(t => t.id === 1).name = 'T40';
+  const twice = Object.values(L().on).flat().filter(t => t.name === 'T40');
+  assert.deepEqual(twice.map(t => t.id), [40]);
+  assert.equal(playedWords(popularity[54]), 'played 1 time at Couth Buzzard session; on the NW Scottish Fiddlers list');
 });
 
 const media = (id, name, extra = {}) => ({ id, name, kind: 'audio', size: id.length, ignored: 0, ...extra });
@@ -48,7 +60,7 @@ test('his own recordings come first, then the players he named, then their circl
 
 test('a set takes turns between the sides and leaves out what is settled or passed over', () => {
   const on = { oldtime: [T(1), T(2), T(3)], scottish: [T(4), T(5)], quebec: [T(6)], other: [T(7)] };
-  const ids = (d, o) => dealSet({ on }, new Set(d), o).map(t => t.id);
+  const ids = (d, o) => dealSet(on, new Set(d), o).map(t => t.id);
   assert.deepEqual(ids([]), [1, 4, 6, 7, 2]);
   assert.deepEqual(ids([1], { start: 1 }), [4, 6, 7, 2, 5]);
   assert.deepEqual(ids([1, 4], { skip: new Set([6]), n: 9 }), [2, 5, 7, 3]);
@@ -132,6 +144,17 @@ test('picking, cutting and making files, end to end', async t => {
   const send = (i, hash = i.hash) => job('POST', `mixtape/file/${i.tune_id}/${i.src}/${i.version}`, new Uint8Array(2000), { 'x-mix-hash': Buffer.from(hash).toString('base64url'), 'x-mix-seconds': '61.5' });
 
   let p = await plan();
+  // Every tune's name is spoken once, and again when the wording changes.
+  const name = p.names.find(n => n.tune_id === id), names = p.names.length;
+  assert.deepEqual([name.title, name.say, name.french], ['La Bastringue', 'la bas-trang', true]);
+  const sendName = hash => job('POST', `mixtape/name/${id}`, new Uint8Array(900).fill(7), { 'x-mix-hash': Buffer.from(hash).toString('base64url') });
+  assert.equal((await sendName('old')).body.ok, false);
+  assert.equal((await sendName(name.hash)).body.ok, true);
+  assert.equal((await plan()).names.length, names - 1);
+  const hear = as => worker.fetch(new Request(`https://nategrimwood.com/fiddle/api/mixtape/name/${id}`, { headers: { cookie: as ? cookie(as) : '' } }), env, { waitUntil() {} });
+  const clip = await hear(EDITOR);
+  assert.deepEqual([clip.status, clip.headers.get('content-type'), new Uint8Array(await clip.arrayBuffer()).length], [200, 'audio/mp4', 900]);
+  assert.equal((await hear(VIEWER)).status, 403); assert.equal((await hear(null)).status, 401);
   assert.deepEqual(p.listen.map(f => f.id), [file]);
   // Only the recording that exists as a file is made: the YouTube pick needs a file first.
   assert.deepEqual(p.make.map(i => [i.src, i.version, i.name]), [[mine, 'plain', 'La Bastringue.m4a'], [mine, 'named', 'La Bastringue.m4a']]);
