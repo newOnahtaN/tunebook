@@ -672,6 +672,8 @@ suggest sessions when Nate travels.
   whole list (`/hearings/import` replaces an occasion's hearings, so always resend all of them). Back: Cherokee Shuffle,
   Bound to Have a Little Fun, Belle of Lexington, Old Chattanooga, Waverly and Step Around Johnny. Identified the open
   title "Kid and the Bacon" by name as 321 Kidd and the Bacon (Gusty Wallace, in the Columbia City log); confirm by ear.
+- 2027-01-01: Added 322 Sail Away Ladies (Luther Davis setting), which the Columbia City Jam plays as often as 262. When
+  checking a sheet for missing tunes, compare full titles too: a different setting hides behind a shared name.
 - 2027-01-01: Mixtape: Keep, Next recording and Next tune are separate buttons, so several recordings of a tune can be
   kept in one pass (Nate's request).
 - 2027-01-01: Mixtape start and end marks save when they're made (Nate's report: "Next recording" lost them).
