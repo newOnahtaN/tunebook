@@ -590,8 +590,8 @@ wants exist only on YouTube. Drive files are an optional extra. There are three 
 The rules are in `playlists()` in `public/fiddle/mixtape.js`. A switch says each tune's name and key before and after it;
 the nightly job makes those clips (`mix_names`).
 
-**How it works:** `/fiddle/mixtape` has three parts. *Choose* plays the best guess for a tune: "Keep this one" or "Next
-recording", in sets of five that take turns between the sides and end with playing back what he kept. *The tape* lists
+**How it works:** `/fiddle/mixtape` has three parts. *Choose* plays the best guess for a tune: "Keep" (up to three),
+"Next recording" or "Next tune", in sets of five that take turns between the sides and end with playing back what he kept. *The tape* lists
 the tunes, can play everything chosen so far, and lets him swap tunes in and out. *Finish* checks each cut's first and
 last seconds, and lists kept recordings that still need an audio file. Nothing is ever put on the tape for him.
 
@@ -649,6 +649,9 @@ suggest sessions when Nate travels.
 
 ## Log
 
+- 2027-01-01: Mixtape: Keep, Next recording and Next tune are separate buttons, so several recordings of a tune can be
+  kept in one pass (Nate's request).
+- 2027-01-01: Mixtape start and end marks save when they're made (Nate's report: "Next recording" lost them).
 - 2027-01-01: Merged the duplicate 299 Red Prairie Dawn into 198 (request, star, link, hearsay row and Up next place).
   Nate confirmed the mixtape's Started list includes tunes he no longer keeps up.
 - 2027-01-01: Mixtape reworked around playing on the page (F15): the hundred is chosen by local play counts, tunes he has
