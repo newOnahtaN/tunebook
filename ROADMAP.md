@@ -579,9 +579,20 @@ recordings first, then Alasdair Fraser, Hayden Stern, M'Gilvry Allen and their c
 recordings, and one with a pleasant voice giving the tune's name, key and mode before and after. He chooses what goes
 in, over weeks of short sittings that should feel fun.
 
+**Changed by Nate, Jan 1 2027:** playing on the page, online only, is the real thing now, because most of the recordings he
+wants exist only on YouTube. Drive files are an optional extra. There are three playlists:
+- *The hundred:* tunes he hasn't started, 25 a side, chosen by how much other people around here play them (his top
+  priority). Old-time goes by Columbia City Jam nights, Québécois by the PNW Québécois session's counts, Scottish by the
+  NW Scottish Fiddlers list (no counts, so ties go to starred, then widely popular tunes).
+- *Everything else* holds what he starred or was asked to learn that isn't played much locally, from any tradition; the
+  most-played Irish and other tunes fill the rest.
+- *Started:* every tune he has begun (status 0, 1 or 3). It never shares a tune with the hundred. *Both* plays the two together.
+The rules are in `playlists()` in `public/fiddle/mixtape.js`. A switch says each tune's name and key before and after it;
+the nightly job makes those clips (`mix_names`).
+
 **How it works:** `/fiddle/mixtape` has three parts. *Choose* plays the best guess for a tune: "Keep this one" or "Next
 recording", in sets of five that take turns between the sides and end with playing back what he kept. *The tape* lists
-the 100, can play everything chosen so far, and lets him swap tunes in and out. *Finish* checks each cut's first and
+the tunes, can play everything chosen so far, and lets him swap tunes in and out. *Finish* checks each cut's first and
 last seconds, and lists kept recordings that still need an audio file. Nothing is ever put on the tape for him.
 
 **Rules:**
@@ -638,6 +649,8 @@ suggest sessions when Nate travels.
 
 ## Log
 
+- 2027-01-01: Mixtape reworked around playing on the page (F15): the hundred is chosen by local play counts, tunes he has
+  started are their own playlist, and names can be spoken between tunes.
 - 2027-01-01: First version of the mixtape (F15): `/fiddle/mixtape` for choosing recordings of 100 tunes, and a nightly
   GitHub Action that trims, levels and names the kept Drive recordings and saves both versions to Drive.
 - 2026-12-23: First version of practice cards (F3) at `/fiddle/practice`, a key filter and key-aware search ("Em",
