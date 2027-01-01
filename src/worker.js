@@ -6,7 +6,7 @@ import { AuthError, b64u, unb64u, enc, verifyGoogleIdToken, verifyRegistration, 
 import { kindOf, serveType, buildIndex, matchFile } from './media.js';
 import { serviceAccount, listTree, fetchMedia, oauthConfig, exchangeCode, writerToken, whoAmI, ensureFolder, uploadFile, replaceFile, trashFile, WRITE_SCOPE } from './drive.js';
 import { countsAsHeard } from '../public/fiddle/hearings.js';
-import { sideOf, isFrench, fileName, SIDES, SIDE_NAME, MAX_KEEPS } from '../public/fiddle/mixtape.js';
+import { isFrench, fileName, SIDES, MAX_KEEPS } from '../public/fiddle/mixtape.js';
 import { ensurePopTables, importPopularity, popScores, popularityPayload, recomputeAll, setRequestEvidence } from './popularity.js';
 
 const APEX = 'nategrimwood.com';
@@ -1047,12 +1047,12 @@ async function mixPlan(env) {
     if (!t || o.state === 'out') continue;
     if (!p.src.startsWith('m:') || !m) continue;
     const n = (nth.get(t.id) || 0) + 1; nth.set(t.id, n);
-    const auto = cut.get(m.id) || {}, side = o.side || sideOf(t);
+    const auto = cut.get(m.id) || {};
     let name = fileName(t.name, n);
     if (used.has(name.toLowerCase())) name = fileName(`${t.name} [${t.id}]`, n);      // two different tunes with one name
     used.add(name.toLowerCase());
     const base = { tune_id: t.id, src: p.src, media_id: m.id, media_name: m.name, t0: p.t0 ?? auto.t0 ?? null, t1: p.t1 ?? auto.t1 ?? null,
-      title: t.name, key: t.key, side: SIDE_NAME[side], n, name };
+      title: t.name, key: t.key, side: t.genre || 'Other', n, name };
     for (const version of Object.keys(MIX_VERSIONS)) {
       const k = `${t.id} ${p.src} ${version}`, f = have.get(k); wanted.add(k);
       // A Drive file he hasn't cut keeps its old copy while it's out of reach (gone = 1), and comes back by itself.
