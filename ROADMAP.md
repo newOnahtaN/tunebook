@@ -38,6 +38,7 @@ Do these before picking from the menu, unless Nate asks for something else. Remo
 - **Noon Lasses** (queued Oct 3 2026): add the tune with full enrichment (CLAUDE.md checklist, including popularity),
 find Hayden Stern's YouTube recording of it played with "Nobody's Business" plus other good recordings, and mark it
 high interest.
+  Found Dec 31 2026: https://www.youtube.com/watch?v=zFNnfqQlGSY (Mt. Airy Contra Dance; its description names the tune).
 
 Questions waiting on Nate's answer are spread across A1 (proposals), A3 and A5 (identity holds), F4 (open), F9 and
 "Open data questions" below. F10 would gather them into one list.
@@ -593,6 +594,18 @@ last seconds, and lists kept recordings that still need an audio file. Nothing i
 
 **Tested on four real Drive recordings:** the start/stop finder landed within 0.3 s, also with a lesson simulated around
 them (talking, a slow pass, more talking). Accompaniment, singing or talking over the tune can fool it, so he checks.
+
+**Proved live (Dec 31 2026):** the job listened to all 172 linked Drive recordings (one had no clear answer), made both
+files for one test pick and saved them to Drive. The test pick was then removed. 39 recordings were added for 23 tunes
+on the list, led by Alasdair Fraser, Hanneke Cassel and Brittany Haas; each was matched by title only.
+
+**Known gaps:**
+- The spoken key is the tune book's key for the tune. A recording in another key would be announced wrongly.
+- Pauses of over a second can make the finder keep only part of a class recording (about 30 files kept under three
+  quarters of their length). The page offers to play the whole thing.
+- No usable single-tune recording yet: Reel de la montée des Mille-Îles, Le Coin du balcon, Le Chat Noir. Only sets or
+  lessons: Da New Rigged Ship, The Lark in the Morning.
+- M'Gilvry Allen: one relevant video found (The High Reel Set, added to Barrowburn Reel; its tune list is unconfirmed).
 
 **Next:** more recordings for thin tunes, above all Québécois; his choice of voice (now Kokoro `bf_emma`, set in
 `tools/mixtape/make.py`); pronunciations (`say` on a tune) after he has heard some names.
