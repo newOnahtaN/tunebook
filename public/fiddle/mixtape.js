@@ -116,7 +116,7 @@ export function candidates(t, data){
 
 // Where a tune stands: its kept recordings in the order he kept them, and the next one to play him (null: he's heard them all).
 export function standing(t, data, picks){
-  const mine = picks.filter(p => p.tune_id === t.id), by = new Map(mine.map(p => [p.src, p])), all = candidates(t, data);
+  const mine = picks.filter(p => p.tune_id === t.id), by = new Set(mine.filter(p => p.verdict).map(p => p.src)), all = candidates(t, data);
   const keeps = mine.filter(p => p.verdict === "keep").sort((a, b) => a.ord - b.ord).map(p => ({ ...p, rec: all.find(c => c.src === p.src) || null }));
   return { all, keeps, next: all.find(c => !by.has(c.src)) || null, left: all.filter(c => !by.has(c.src)).length };
 }

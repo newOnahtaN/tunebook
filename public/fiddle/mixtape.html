@@ -181,10 +181,13 @@ const all = w => Object.values(sides(w)).flat();
 const from = (r, p) => p?.t0 ?? trim(r).t0 ?? (r?.at || 0);
 const to = (r, p) => p?.t1 ?? trim(r).t1 ?? null;
 
-async function savePick(t, src, body){
+// Saves go out one at a time, in the order he tapped, so a mark can't land after the decision that followed it.
+let saving = Promise.resolve();
+function savePick(t, src, body){ return saving = saving.catch(() => {}).then(() => sendPick(t, src, body)); }
+async function sendPick(t, src, body){
   const row = await api("PUT", "mixtape/pick", { tune_id: t.id, src, ...body });
   mix.picks = mix.picks.filter(p => !(p.tune_id === t.id && p.src === src));
-  if (row.verdict) mix.picks.push(row);
+  if (row.verdict !== null) mix.picks.push(row);
   sort();
 }
 async function saveTune(t, body){
@@ -272,6 +275,14 @@ function cue(r){
 const pickOf = () => mix.picks.find(p => p.tune_id === tune?.id && p.src === rec?.src);
 const body = () => ({ ...("t0" in stamps ? { t0: stamps.t0 } : {}), ...("t1" in stamps ? { t1: stamps.t1 } : {}) });
 
+// A mark is saved as soon as it's made, whatever he then decides about the recording.
+async function mark(times){
+  const t = tune, r = rec, before = { ...stamps };
+  stamps = { ...stamps, ...times }; render();
+  try { await savePick(t, r.src, times); }
+  catch (e) { if (tune === t && rec === r){ stamps = before; render(); } toast("That mark didn\u2019t save: " + e.message); }
+}
+
 function onward(){
   const i = set.indexOf(tune);
   if (!session || i < 0){ session = false; tune = null; rec = null; player.stop(); return render(); }
@@ -290,13 +301,13 @@ const keep = () => act(async () => {
   const more = stand(t).next && keeps(t).length < MAX_KEEPS;
   onward();
   toast(`${t.name} is on the tape.`, ...(more ? [["Add a second version", () => { show(t); }]] : []),
-    ["Undo", async () => { await savePick(t, r.src, { verdict: was?.verdict || null }); done = done.filter(x => x !== t.id); show(t, r.src); }]);
+    ["Undo", async () => { await savePick(t, r.src, { verdict: was?.verdict || "" }); done = done.filter(x => x !== t.id); show(t, r.src); }]);
 });
 const pass = () => act(async () => {
   const t = tune, r = rec;
-  await savePick(t, r.src, { verdict:"no" });
+  await savePick(t, r.src, { verdict:"no", ...body() });
   cue(stand(t).next);
-  toast("Passed on that one.", ["Go back", async () => { await savePick(t, r.src, { verdict:null }); show(t, r.src); }]);
+  toast("Passed on that one.", ["Go back", async () => { await savePick(t, r.src, { verdict:"" }); show(t, r.src); }]);
 });
 
 // ------------------------------------------------------------ drawing
@@ -321,7 +332,7 @@ const whyHere = t => { const w = playedWords(pop(t)), s = w && w[0].toUpperCase(
 
 function pickHtml(){
   if (!tune) return session ? setDone() : home();
-  const t = tune, s = stand(t), p = pickOf(), k = keeps(t), t0 = stamps.t0 ?? p?.t0, t1 = stamps.t1 ?? p?.t1, auto = trim(rec);
+  const t = tune, s = stand(t), p = pickOf(), k = keeps(t), t0 = "t0" in stamps ? stamps.t0 : p?.t0, t1 = "t1" in stamps ? stamps.t1 : p?.t1, auto = trim(rec);
   const row = rowOf(t.id), place = session && set.includes(t) ? `${set.indexOf(t) + 1} of ${set.length}` : "";
   return `<article class="card ${side(t)}">
     <div class="kind">${SIDE_NAME[side(t)]}<span>${place}</span></div>
@@ -349,7 +360,7 @@ const digHtml = () => `<div class="panel"><p>What would suit this tune better?</
   <input type="text" id="wish" maxlength="250" placeholder="Anything else? (optional)" aria-label="Anything else?"><div class="row"><button type="button" class="primary" data-act="dig">Ask Claude to look</button></div></div>`;
 const urlHtml = () => `<div class="panel"><p>Paste a link to a recording of this tune.</p><div class="row"><input type="url" id="url" placeholder="https://" aria-label="Link"><button type="button" class="primary" data-act="url">Add</button></div></div>`;
 const allHtml = (s, k) => `<div class="panel"><ul class="list">${s.all.map(c => { const p = mix.picks.find(x => x.tune_id === tune.id && x.src === c.src);
-  return `<li><div><span class="t">${esc(c.label)}</span><small>${recLine(c)}${p ? p.verdict === "keep" ? " \u00b7 <b>on the tape</b>" : " \u00b7 passed on" : ""}</small></div><button type="button" data-hear="${esc(c.src)}">${c === rec ? "Playing" : "Hear it"}</button></li>`; }).join("")}</ul></div>`;
+  return `<li><div><span class="t">${esc(c.label)}</span><small>${recLine(c)}${p?.verdict === "keep" ? " \u00b7 <b>on the tape</b>" : p?.verdict ? " \u00b7 passed on" : ""}${p && (p.t0 != null || p.t1 != null) ? " \u00b7 marked" : ""}</small></div><button type="button" data-hear="${esc(c.src)}">${c === rec ? "Playing" : "Hear it"}</button></li>`; }).join("")}</ul></div>`;
 
 function home(){
   const k = keepCount(), left = all().filter(t => !settled().has(t.id)).length;
@@ -475,8 +486,8 @@ function render(){
 
 const ACT = {
   begin, keep, pass, home(){ session = false; tape = null; player.stop(); render(); }, close(){ session = false; tune = rec = null; player.stop(); view = "tape"; render(); },
-  later(){ skips.add(tune.id); onward(); }, unstamp(){ const p = pickOf(); stamps = p ? { t0:null, t1:null } : {}; render(); },
-  whole(){ stamps = { t0:0, t1: trim(rec).dur }; start(rec, 0, null, null); render(); },
+  later(){ skips.add(tune.id); onward(); }, unstamp(){ return mark({ t0:null, t1:null }); },
+  whole(){ start(rec, 0, null, null); return mark({ t0:0, t1: trim(rec).dur }); },
   playset(){ playTape(tracks(done.map(T))); }, playall(){ playTape(running()); }, prev(){ playTape(tape.list, Math.max(0, tape.i - 1)); }, nexttrack(){ playTape(tape.list, tape.i + 1); }, stoptape(){ playTape([]); },
   async off(){ const t = tune; await saveTune(t, { state:"out" }); onward(); toast(`${t.name} is off the list.`, ["Undo", async () => { await saveTune(t, { state:"" }); view = "pick"; show(t); }]); },
   async dig(){
@@ -503,7 +514,7 @@ document.addEventListener("click", async e => {
     else if (d.act) await ACT[d.act]();
     else if (d.which){ which = d.which; store.set("which", which); tape = null; player.stop(); render(); }
     else if (d.only !== undefined){ only = d.only; render(); }
-    else if (d.stamp){ const s = player.time(); if (s === null) return toast("Start it playing first."); stamps[d.stamp] = Math.max(0, Math.round((s - (d.stamp === "t0" ? .3 : 0)) * 10) / 10); render(); }
+    else if (d.stamp){ const s = player.time(); if (s === null) return toast("Start it playing first."); await mark({ [d.stamp]: Math.max(0, Math.round((s - (d.stamp === "t0" ? .3 : 0)) * 10) / 10) }); }
     else if (d.panel){ panel = panel === d.panel ? "" : d.panel; render(); if (panel === "url") $("url").focus(); }
     else if (d.wish) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
     else if (d.hear) cue(stand(tune).all.find(c => c.src === d.hear));
