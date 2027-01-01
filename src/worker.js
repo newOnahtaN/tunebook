@@ -970,8 +970,8 @@ const seconds = v => {
   return n;
 };
 
-// PUT /mixtape/pick { tune_id, src, verdict: "keep" | "no" | null, t0, t1, ok }. null forgets it. Times and ok keep
-// their stored value when they're left out.
+// PUT /mixtape/pick { tune_id, src, verdict: "keep" | "no" | "" | null, t0, t1, ok }. "" is undecided: the recording is only
+// marked. null forgets it, marks and all. Anything left out keeps its stored value.
 async function mixPick(env, body) {
   const tune = await getRow(env, 'tunes', Number(body?.tune_id)), src = String(body?.src || '');
   const m = src.match(/^(m:([A-Za-z0-9_-]{10,100})|r:(\d{1,9}))$/);
@@ -984,8 +984,8 @@ async function mixPick(env, body) {
     : await env.DB.prepare(`SELECT id FROM refs WHERE id = ? AND tune_id = ?`).bind(Number(m[3]), tune.id).first();
   if (!found) throw new HttpError(404, 'That recording is gone. Reload the page.');
   const mine = (await env.DB.prepare(`SELECT * FROM mix_picks WHERE tune_id = ?`).bind(tune.id).all()).results, was = mine.find(p => p.src === src);
-  const verdict = body.verdict ?? was?.verdict;
-  if (!['keep', 'no'].includes(verdict)) throw new HttpError(400, 'verdict must be keep, no or null.');
+  const verdict = body.verdict ?? was?.verdict ?? '';
+  if (!['keep', 'no', ''].includes(verdict)) throw new HttpError(400, 'verdict must be keep, no, empty or null.');
   const others = mine.filter(p => p.verdict === 'keep' && p.src !== src);
   if (verdict === 'keep' && others.length >= MAX_KEEPS) throw new HttpError(400, `A tune can have ${MAX_KEEPS} recordings. Take one off first.`);
   const t0 = 't0' in body ? seconds(body.t0) : was?.t0 ?? null, t1 = 't1' in body ? seconds(body.t1) : was?.t1 ?? null;
