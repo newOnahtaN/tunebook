@@ -83,6 +83,7 @@ input[type=text],input[type=url]{font:inherit;font-size:16px;color:var(--ink);ba
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
 .chips button{border-radius:999px;min-height:36px;padding:4px 12px;font-size:13.5px}
 .chips button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.switch{display:flex;align-items:center;gap:10px;padding:10px 0;cursor:pointer} .switch input{width:20px;height:20px;accent-color:var(--pine)}
 .row{display:flex;gap:8px;margin-top:8px} .row input{flex:1}
 .list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
 .list li{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}
@@ -118,7 +119,7 @@ details{margin-top:14px} summary{cursor:pointer;padding:6px 0;color:var(--pine)}
 <script type="module">
 // The mixtape (F15 in ROADMAP.md): 100 tunes, and Nate's choice of recording for each. What's on it and which recording
 // plays next is decided in mixtape.js; this file draws it and runs the players.
-import { SIDES, SIDE_NAME, MAX_KEEPS, theHundred, standing, dealSet, clock, sideOf } from "/fiddle/mixtape.js";
+import { SIDES, SIDE_NAME, MAX_KEEPS, playlists, standing, dealSet, clock, homeSide, playedWords } from "/fiddle/mixtape.js";
 
 const API = "/fiddle/api/";
 const $ = id => document.getElementById(id);
@@ -126,7 +127,11 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&
 const SET = 5;
 const WISHES = ["Slower", "Faster, more danceable", "Solo fiddle", "Older source player", "With a band", "By a player I like"];
 
-let data, mix, types = new Map(), hundred, view = "pick";
+const store = { get(k, d){ try { return JSON.parse(localStorage.getItem("mixtape:" + k)) ?? d; } catch (e) { return d; } },
+  set(k, v){ try { localStorage.setItem("mixtape:" + k, JSON.stringify(v)); } catch (e) {} } };
+const LISTS = { hundred:"The hundred", started:"Started", both:"Both" };
+let which = store.get("which", "hundred"), sayNames = store.get("names", false); if (!LISTS[which]) which = "hundred";
+let data, mix, asked = new Set(), types = new Map(), lists, view = "pick";
 let set = [], at = 0, done = [], skips = new Set(), only = "", session = false;      // the sitting in progress
 let tune = null, rec = null, adding = false, stamps = {}, panel = "", busy = false;
 let tape = null;                                                                       // what "play" is playing: { list, i }
@@ -154,19 +159,24 @@ async function load(){
   }
   mix = await api("GET", "mixtape");
   types = new Map((data.research || []).map(r => [r.tune_id, r.type]));
+  asked = new Set((data.requests || []).map(r => r.tune_id));
   sort();
   return true;
 }
-function sort(){ hundred = theHundred(data.tunes, { popularity: data.popularity, rows: mix.rows, picks: mix.picks }); }
+function sort(){ lists = playlists(data.tunes, { popularity: data.popularity, rows: mix.rows, picks: mix.picks, asked }); }
+// The playlist he's working on, as four sides.
+const sides = (w = which) => w === "hundred" ? lists.on : w === "started" ? lists.started : Object.fromEntries(SIDES.map(s => [s, [...lists.on[s], ...lists.started[s]]]));
 
 const T = id => data.tunes.find(t => t.id === id);
 const rowOf = id => mix.rows.find(r => r.tune_id === id) || { state:"", side:"", say:"", dig:"" };
-const side = t => rowOf(t.id).side || sideOf(t);
+// Where a tune sits. A starred tune can be on "Everything else" whatever its tradition.
+const side = t => SIDES.find(s => lists.on[s].includes(t) || lists.started[s].includes(t)) || rowOf(t.id).side || homeSide(t, pop(t));
+const pop = t => (data.popularity || {})[t.id] || {};
 const stand = t => standing(t, data, mix.picks);
 const keeps = t => mix.picks.filter(p => p.tune_id === t.id && p.verdict === "keep");
 const trim = r => r?.media && mix.trims.find(x => x.media_id === r.media.id) || {};
 const settled = () => new Set([...mix.picks.filter(p => p.verdict === "keep").map(p => p.tune_id), ...mix.rows.filter(r => r.dig).map(r => r.tune_id)]);
-const all = () => SIDES.flatMap(s => hundred.on[s]);
+const all = w => Object.values(sides(w)).flat();
 // Where a recording starts and ends: what he set, else what the job heard, else the link's own start time.
 const from = (r, p) => p?.t0 ?? trim(r).t0 ?? (r?.at || 0);
 const to = (r, p) => p?.t1 ?? trim(r).t1 ?? null;
@@ -213,12 +223,14 @@ const player = { kind:"", el:null, yt:null, end:null, onEnd:null, timer:null, n:
       stage.innerHTML = `<a class="open" href="${esc(r.url)}" target="_blank" rel="noopener">Listen at ${esc(new URL(r.url).hostname.replace(/^www\./, ""))} \u2197</a>`;
       if (tape) setTimeout(() => n === this.n && this.finish(), 50);
     }
+    // Phones sometimes want one tap on the video before they'll let it make sound.
+    if (r.kind === "youtube") setTimeout(() => { const s = n === this.n && this.yt?.getPlayerState?.(); if (s === -1 || s === 5) toast("Tap the video to start it."); }, 4000);
     this.timer = setInterval(() => { const now = this.time(); if (this.end && now !== null && now >= this.end && now < this.end + 2) this.finish(); tick(); }, 200);
   },
   drop(kind){ if (this.kind === kind) return; this.el?.pause(); this.el = null; try { this.yt?.destroy(); } catch (e) {} this.yt = null; this.kind = kind; $("stage").replaceChildren(); },
   finish(){ const f = this.onEnd; this.onEnd = null; this.pause(); f?.(); },
   pause(){ this.end = null; this.el?.pause(); try { this.yt?.pauseVideo(); } catch (e) {} },
-  stop(){ this.n++; clearInterval(this.timer); this.onEnd = null; this.end = null; this.drop(""); },
+  stop(){ speaker.stop(); this.n++; clearInterval(this.timer); this.onEnd = null; this.end = null; this.drop(""); },
   time(){ try { return this.el ? this.el.currentTime : this.yt ? this.yt.getCurrentTime() : null; } catch (e) { return null; } },
   length(){ try { const d = this.el ? this.el.duration : this.yt?.getDuration(); return d > 0 && Number.isFinite(d) ? d : null; } catch (e) { return null; } },
 };
@@ -238,8 +250,8 @@ function tick(){ const e = $("now"); if (e){ const s = player.time(); if (s !== 
 
 function begin(){
   session = true; done = []; at = 0; tape = null;
-  set = dealSet(hundred, settled(), { n: SET, skip: skips, only, start: keepCount() % 4 });
-  if (!set.length && skips.size){ skips.clear(); set = dealSet(hundred, settled(), { n: SET, only }); }
+  set = dealSet(sides(), settled(), { n: SET, skip: skips, only, start: keepCount() % 4 });
+  if (!set.length && skips.size){ skips.clear(); set = dealSet(sides(), settled(), { n: SET, only }); }
   show(set[0] || null);
 }
 const keepCount = () => all().filter(t => keeps(t).length).length;
@@ -290,17 +302,22 @@ const pass = () => act(async () => {
 // ------------------------------------------------------------ drawing
 
 function tabs(){
-  const n = chores().length;
+  const n = chores().filter(x => x.cut).length;
   return `<div class="tabs" role="group" aria-label="Part of the mixtape">${[["pick", "Choose"], ["tape", "The tape"], ["fix", "Finish" + (n ? ` (${n})` : "")]]
     .map(([v, l]) => `<button type="button" data-view="${v}" aria-pressed="${v === view}">${l}</button>`).join("")}</div>`;
 }
 function sidesHtml(){
-  if (view === "pick" && tune) return `<div class="bars" aria-hidden="true">${SIDES.map(s => `<i class="${s}"><b style="width:${100 * hundred.on[s].filter(t => keeps(t).length).length / hundred.on[s].length}%"></b></i>`).join("")}</div>`;
-  return `<div class="sides">${SIDES.map(s => `<div class="side ${s}"><b>${SIDE_NAME[s]}</b><span>${hundred.on[s].filter(t => keeps(t).length).length} of ${hundred.on[s].length}</span>
-    <div class="cells" aria-hidden="true">${hundred.on[s].map(t => `<i class="${keeps(t).length ? "on" : ""}" title="${esc(t.name)}"></i>`).join("")}</div></div>`).join("")}</div>`;
+  const L = sides(), n = s => L[s].filter(t => keeps(t).length).length;
+  if (view === "pick" && tune) return `<div class="bars" aria-hidden="true">${SIDES.map(s => `<i class="${s}"><b style="width:${L[s].length ? 100 * n(s) / L[s].length : 0}%"></b></i>`).join("")}</div>`;
+  return `<div class="chips" role="group" aria-label="Which playlist">${Object.entries(LISTS).map(([w, l]) => `<button type="button" data-which="${w}" aria-pressed="${w === which}">${l} (${all(w).length})</button>`).join("")}</div>
+    <div class="sides">${SIDES.map(s => `<div class="side ${s}"><b>${SIDE_NAME[s]}</b><span>${n(s)} of ${L[s].length}</span>
+    <div class="cells" aria-hidden="true">${L[s].map(t => `<i class="${keeps(t).length ? "on" : ""}" title="${esc(t.name)}"></i>`).join("")}</div></div>`).join("")}</div>`;
 }
 const WHERE = { drive:"Your Drive", youtube:"YouTube" };
 function recLine(r){ return `${esc(r.who || "Player not noted")}${r.kind !== "drive" ? ` \u00b7 ${WHERE[r.kind] || esc(new URL(r.url).hostname.replace(/^www\./, ""))}` : ""}`; }
+
+// Why it's on the list, in a few words.
+const whyHere = t => { const w = playedWords(pop(t)), s = w && w[0].toUpperCase() + w.slice(1); return [asked.has(t.id) ? "Someone asked you to learn it" : "", s].filter(Boolean).join(". "); };
 
 function pickHtml(){
   if (!tune) return session ? setDone() : home();
@@ -309,7 +326,7 @@ function pickHtml(){
   return `<article class="card ${side(t)}">
     <div class="kind">${SIDE_NAME[side(t)]}<span>${place}</span></div>
     <h2 class="name">${esc(t.name)}</h2>
-    <p class="what">${esc([t.key && t.key !== "?" ? t.key : "", types.get(t.id)].filter(Boolean).join(" \u00b7 "))}${t.high_interest ? " \u00b7 \u2605" : ""}</p>
+    <p class="what">${esc([t.key && t.key !== "?" ? t.key : "", types.get(t.id)].filter(Boolean).join(" \u00b7 "))}${t.high_interest ? " \u00b7 \u2605" : ""}${whyHere(t) ? `<br><small>${esc(whyHere(t))}</small>` : ""}</p>
     ${rec ? `<p class="rec">${esc(rec.label)}</p><p class="who">${recLine(rec)}</p>
       ${rec.medley ? `<span class="hint">Might be a set of tunes: mark just this one</span>` : ""}${rec.lesson ? `<span class="hint">Might be a lesson: mark the full-speed part</span>` : ""}
       ${rec.kind === "link" ? "" : `<div class="ends">
@@ -336,7 +353,7 @@ const allHtml = (s, k) => `<div class="panel"><ul class="list">${s.all.map(c => 
 
 function home(){
   const k = keepCount(), left = all().filter(t => !settled().has(t.id)).length;
-  return `<div class="card"><p class="name" style="font-size:26px">${k ? `${k} on the tape, ${left} to go` : "A hundred tunes, four sides"}</p>
+  return `<div class="card"><p class="name" style="font-size:26px">${k ? `${k} on the tape, ${left} to go` : which === "started" ? "The tunes you\u2019ve started" : "Pick a recording for each tune"}</p>
     <p>I play you my best guess for a tune. Keep it, or hear the next one. ${SET} tunes makes a set, then you can play back what you picked.</p>
     <div class="chips" role="group" aria-label="Which side">${[["", "All four sides"], ...SIDES.map(s => [s, SIDE_NAME[s]])].map(([v, l]) => `<button type="button" data-only="${v}" aria-pressed="${v === only}">${l}</button>`).join("")}</div>
     <button type="button" class="primary" data-act="begin" style="width:100%;min-height:54px;font-size:16px" ${left ? "" : "disabled"}>${left ? "Play me a set" : "Every tune is settled"}</button></div>`;
@@ -345,7 +362,7 @@ function setDone(){
   const got = done.map(T);
   return `<div class="card"><p class="name" style="font-size:26px">${got.length ? "That\u2019s a set" : "Nothing kept this time"}</p>
     <p class="muted">${got.length ? `${esc(got.map(t => t.name).join(", "))}.` : "The tunes you passed over will come around again."}</p>
-    ${got.length ? `<div class="row"><button type="button" class="primary" data-act="playset" style="flex:1;min-height:50px">${tape ? "Play it again" : "Play it back"}</button><button type="button" data-act="begin" style="flex:1">Another set</button></div>`
+    ${got.length ? `<div class="row"><button type="button" class="primary" data-act="playset" style="flex:1;min-height:50px">${tape ? "Play it again" : "Play it back"}</button><button type="button" data-act="begin" style="flex:1">Another set</button></div>${namesHtml()}`
       : `<button type="button" class="primary" data-act="begin">Another set</button>`}
     <button type="button" class="link" data-act="home">That\u2019s enough for now</button></div>${tape ? nowHtml() : ""}`;
 }
@@ -356,42 +373,64 @@ const nowHtml = () => { const x = tape.list[tape.i]; return `<p class="rec" styl
   <div class="row"><button type="button" data-act="prev">Back</button><button type="button" data-act="nexttrack">Next</button><button type="button" data-act="stoptape">Stop</button></div>`; };
 // Tunes from different sides follow each other, like a mixtape and not like a filing cabinet.
 function running(){
-  const lists = SIDES.map(s => hundred.on[s].filter(t => keeps(t).length)), out = [];
-  for (let i = 0; lists.some(l => l[i]); i++) for (const l of lists) if (l[i]) out.push(l[i]);
+  const L = sides(), piles = SIDES.map(s => L[s].filter(t => keeps(t).length)), out = [];
+  for (let i = 0; piles.some(l => l[i]); i++) for (const l of piles) if (l[i]) out.push(l[i]);
   return tracks(out);
 }
 const tracks = list => list.flatMap(t => stand(t).keeps.filter(k => k.rec).map(k => ({ t, rec: k.rec, p: k })));
 function playTape(list, i = 0){
+  speaker.stop();
   if (!list.length || i >= list.length || i < 0){ tape = null; player.stop(); return render(); }
   tape = { list, i }; tune = null; rec = null;
-  const x = list[i];
-  start(x.rec, from(x.rec, x.p), to(x.rec, x.p), () => setTimeout(() => tape?.list === list && tape.i === i && playTape(list, i + 1), 900));
+  const x = list[i], mine = () => tape?.list === list && tape.i === i;
   render();
+  (async () => {
+    if (sayNames){ player.pause(); await speaker.say(x.t.id); if (!mine()) return; }
+    start(x.rec, from(x.rec, x.p), to(x.rec, x.p), async () => {
+      if (!mine()) return;
+      if (sayNames){ await pause(500); if (mine()) await speaker.say(x.t.id); }
+      await pause(900);
+      if (mine()) playTape(list, i + 1);
+    });
+  })();
 }
+const pause = ms => new Promise(r => setTimeout(r, ms));
+// The tune's name and key, spoken. Made overnight for every tune; one that isn't ready yet is passed over in silence.
+// It's one audio element for the whole session, because a phone only lets sound start from something he has tapped.
+const speaker = { el: new Audio(), done: null,
+  say(id){ this.stop(); return new Promise(ok => {
+    const end = () => { clearTimeout(t); this.done = null; ok(); }, t = setTimeout(end, 12000);
+    this.done = end; this.el.onended = this.el.onerror = end; this.el.src = `${API}mixtape/name/${id}`; this.el.play().catch(end); }); },
+  stop(){ this.el.pause(); this.done?.(); } };
+const namesHtml = () => `<label class="switch"><input type="checkbox" id="names" ${sayNames ? "checked" : ""}> Say each tune\u2019s name and key before and after it</label>`;
 function tapeHtml(){
-  const k = keepCount(), out = mix.rows.filter(r => r.state === "out").map(r => T(r.tune_id)).filter(Boolean);
-  return `${k ? `<button type="button" class="primary" data-act="playall" style="width:100%;min-height:50px">Play the tape so far</button>${tape ? nowHtml() : ""}` : `<p class="muted">Nothing chosen yet. These are the hundred tunes I\u2019d start from: the most popular on each side, high interest first. Tap one to choose its recording.</p>`}
-    ${SIDES.map(s => `<h2>${SIDE_NAME[s]}</h2><ul class="list ${s}">${hundred.on[s].map(t => { const ks = stand(t).keeps, d = rowOf(t.id).dig;
-      return `<li class="${tape && tape.list[tape.i].t === t ? "playing" : ""}"><span class="dot ${ks.length ? "on" : ""}"></span><button type="button" class="tune" data-tune="${t.id}"><div><span class="t">${esc(t.name)}</span><small>${ks.length ? ks.map(x => x.rec ? esc(x.rec.kind === "drive" ? x.rec.label : x.rec.who || x.rec.label) : "recording is gone").join("; ") : d ? "looking for more recordings" : "not chosen"}</small></div></button></li>`; }).join("")}</ul>
-      ${hundred.bench[s].length ? `<details><summary>Add a tune to this side</summary><ul class="list">${hundred.bench[s].slice(0, 60).map(t => `<li><div>${esc(t.name)}</div><button type="button" data-in="${t.id}">Add</button></li>`).join("")}</ul></details>` : ""}`).join("")}
+  const k = keepCount(), L = sides(), out = mix.rows.filter(r => r.state === "out").map(r => T(r.tune_id)).filter(Boolean);
+  const about = { oldtime:"The tunes played most at the Columbia City Jam, with the Old Time Buddies list counting as well.",
+    scottish:"Tunes on the NW Scottish Fiddlers list. It has no play counts, so ones also played elsewhere lead, then starred and widely played ones.",
+    quebec:"The tunes played most at the PNW Qu\u00e9b\u00e9cois session.", other:"Tunes you starred or were asked to learn that aren\u2019t played much here, then the most-played Irish and other tunes." };
+  return `${k ? `<button type="button" class="primary" data-act="playall" style="width:100%;min-height:50px">Play ${which === "both" ? "both lists" : which === "started" ? "the tunes you\u2019ve started" : "the hundred"}, ${k} so far</button>${namesHtml()}${tape ? nowHtml() : ""}` : `<p class="muted">Nothing chosen here yet. Tap a tune to choose its recording.</p>`}
+    ${SIDES.map(s => `<h2>${SIDE_NAME[s]}</h2>${which === "hundred" ? `<p class="muted">${about[s]}</p>` : ""}<ul class="list ${s}">${L[s].map(t => { const ks = stand(t).keeps, d = rowOf(t.id).dig;
+      return `<li class="${tape && tape.list[tape.i].t === t ? "playing" : ""}"><span class="dot ${ks.length ? "on" : ""}"></span><button type="button" class="tune" data-tune="${t.id}"><div><span class="t">${esc(t.name)}</span><small>${ks.length ? ks.map(x => x.rec ? esc(x.rec.kind === "drive" ? x.rec.label : x.rec.who || x.rec.label) : "recording is gone").join("; ") : d ? "looking for more recordings" : esc(whyHere(t) || (t.high_interest ? "starred" : "not chosen"))}</small></div></button></li>`; }).join("") || `<li class="muted">None.</li>`}</ul>
+      ${which === "hundred" && lists.bench[s].length ? `<details><summary>Add a tune to this side</summary><ul class="list">${lists.bench[s].slice(0, 60).map(t => `<li><div>${esc(t.name)}<small>${esc(whyHere(t))}</small></div><button type="button" data-in="${t.id}">Add</button></li>`).join("")}</ul></details>` : ""}`).join("")}
     ${out.length ? `<h2>Taken off</h2><ul class="list">${out.map(t => `<li><div>${esc(t.name)}</div><button type="button" data-back="${t.id}">Put back</button></li>`).join("")}</ul>` : ""}`;
 }
 
 // ------------------------------------------------------------ finishing: check the cuts, find the files
 
 // Only recordings that become files need their cut checked, and only once the job has had a listen.
-const chores = () => tracks(all()).map(x => ({ ...x, cut: x.rec.kind === "drive" && !x.p.ok && (trim(x.rec).media_id || x.p.t0 != null), file: x.rec.kind !== "drive" })).filter(x => x.cut || x.file);
+const chores = () => tracks(all("both")).map(x => ({ ...x, cut: x.rec.kind === "drive" && !x.p.ok && (trim(x.rec).media_id || x.p.t0 != null), file: x.rec.kind !== "drive" })).filter(x => x.cut || x.file);
 function fixHtml(){
   const list = chores(), cuts = list.filter(x => x.cut), files = list.filter(x => x.file), digs = mix.rows.filter(r => r.dig).map(r => T(r.tune_id)).filter(Boolean);
   const made = mix.files.filter(f => f.version === "plain").length, latest = mix.files.reduce((a, f) => f.made_at > a ? f.made_at : a, "");
   const c = cuts[0];
   return `<h2 style="margin-top:0">Check the cuts</h2>
-    ${c ? cutHtml(c, cuts.length) : `<p class="muted">${keepCount() ? "Every cut has been checked." : "Once you\u2019ve kept some recordings, this plays the first and last few seconds of each."}</p>`}
-    <h2>Needs a file</h2>
-    <p class="muted">These play here from YouTube or another site, but a playlist you own needs an audio file. Buy or download it, then add it here, and it\u2019s cut and named for you.</p>
+    ${c ? cutHtml(c, cuts.length) : `<p class="muted">${all("both").some(t => keeps(t).length) ? "Every cut has been checked." : "Once you\u2019ve kept some recordings, this plays the first and last few seconds of each."}</p>`}
+    <h2>Offline copies</h2>
+    <p class="muted">Optional. Your playlists play here without them.</p>
+    <details><summary>${files.length} recording${files.length === 1 ? "" : "s"} without a file</summary><p class="muted">If you buy or are given one, add it here, and it\u2019s cut, named and saved to your Drive.</p>
     <ul class="list">${files.map(x => { const q = encodeURIComponent(`${x.t.name} ${x.rec.who}`.trim()); return `<li style="flex-wrap:wrap"><div><span class="t">${esc(x.t.name)}</span><small>${recLine(x.rec)}</small>
       <small><a href="https://bandcamp.com/search?q=${q}" target="_blank" rel="noopener">Bandcamp</a> \u00b7 <a href="https://www.qobuz.com/us-en/search/tracks/${q}" target="_blank" rel="noopener">Qobuz</a> \u00b7 <a href="https://music.amazon.com/search/${q}" target="_blank" rel="noopener">Amazon</a> \u00b7 <a href="${esc(x.rec.url)}" target="_blank" rel="noopener">Original</a></small></div>
-      <button type="button" data-file="${x.t.id}" data-src="${esc(x.p.src)}">Add file</button></li>`; }).join("") || `<li class="muted">Nothing waiting.</li>`}</ul>
+      <button type="button" data-file="${x.t.id}" data-src="${esc(x.p.src)}">Add file</button></li>`; }).join("") || `<li class="muted">Nothing waiting.</li>`}</ul></details>
     ${digs.length ? `<h2>Claude is looking for</h2><ul class="list">${digs.map(t => `<li><div><span class="t">${esc(t.name)}</span><small>${esc(rowOf(t.id).dig)}</small></div><button type="button" data-undig="${t.id}">Cancel</button></li>`).join("")}</ul>` : ""}
     <h2>In your Drive</h2><p class="muted">${made ? `${made} recording${made === 1 ? "" : "s"} in Fiddle \u203a Mixtape, once plain and once with the name spoken. Last updated ${esc(new Date(latest).toLocaleString([], { dateStyle:"medium", timeStyle:"short" }))}.` : "Nothing made yet."} New ones are made overnight.</p>`;
 }
@@ -462,6 +501,7 @@ document.addEventListener("click", async e => {
   try {
     if (d.view){ view = d.view; if (view !== "pick"){ session = false; tune = rec = null; } tape = null; player.stop(); render(); }
     else if (d.act) await ACT[d.act]();
+    else if (d.which){ which = d.which; store.set("which", which); tape = null; player.stop(); render(); }
     else if (d.only !== undefined){ only = d.only; render(); }
     else if (d.stamp){ const s = player.time(); if (s === null) return toast("Start it playing first."); stamps[d.stamp] = Math.max(0, Math.round((s - (d.stamp === "t0" ? .3 : 0)) * 10) / 10); render(); }
     else if (d.panel){ panel = panel === d.panel ? "" : d.panel; render(); if (panel === "url") $("url").focus(); }
@@ -476,6 +516,7 @@ document.addEventListener("click", async e => {
     else if (d.file) addFile(T(+d.file), d.src, b);
   } catch (err) { toast("That didn\u2019t work: " + err.message); }
 });
+document.addEventListener("change", e => { if (e.target.id === "names"){ sayNames = e.target.checked; store.set("names", sayNames); } });
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.id === "url") return ACT.url().catch(err => toast(err.message));
   if (view !== "pick" || !tune || !rec || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input,button,a,audio,select")) return;

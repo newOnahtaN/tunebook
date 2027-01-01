@@ -1,4 +1,4 @@
-// The mixtape (/fiddle/mixtape): which 100 tunes are on it, and which recording to play him next for each one.
+// The mixtape (/fiddle/mixtape): which tunes are on its two playlists, and which recording to play him next for each.
 // Pure functions, so they can be tested and shared with the worker.
 
 export const SIDES = ["oldtime", "scottish", "quebec", "other"];
@@ -10,21 +10,55 @@ const SIDE = { "Old-time":"oldtime", "Scottish":"scottish", "Shetland":"scottish
   "Qu\u00e9b\u00e9cois":"quebec", "Gasp\u00e9":"quebec" };
 export const sideOf = t => SIDE[t.genre] || "other";
 
-// 25 tunes a side. A tune with a kept recording always has its place; the rest are filled in the order of the tune
-// book's popularity sort (high interest first, then popularity). out: tunes he took off. side: tunes he moved.
-// rows: [{ tune_id, state: "out"|"in"|"", side }]; picks: [{ tune_id, src, verdict }]
-export function theHundred(tunes, { popularity = {}, rows = [], picks = [] } = {}){
+// How much a tune gets played around here, 0 to 1 and a bit. Session play counts come first. Being on a club's list
+// without a count (NW Scottish Fiddlers, Old Time Buddies) is worth a middling count, and both together a little more.
+// p is the tune's entry in the popularity data: { score, local, lists: { columbia: 44, nwsf: 1, ... } }
+const CLUBS = ["nwsf", "otb"];
+export const LIST_NAME = { columbia:"Columbia City Jam", quebecois:"PNW Qu\u00e9b\u00e9cois session", couth:"Couth Buzzard session", nwsf:"NW Scottish Fiddlers", otb:"Old Time Buddies" };
+export function playedHere(p){
+  const local = (p && p.local) || 0, club = CLUBS.some(c => p && p.lists && p.lists[c]);
+  return Math.max(local, club ? .5 : 0) + (club && local ? .1 : 0);
+}
+// "44 nights at the Columbia City Jam; on the Old Time Buddies list"
+export function playedWords(p){
+  const l = (p && p.lists) || {};
+  return [...Object.keys(LIST_NAME).filter(k => l[k] && !CLUBS.includes(k)).sort((a, b) => l[b] - l[a]).map(k => `played ${l[k]} time${l[k] === 1 ? "" : "s"} at ${LIST_NAME[k]}`),
+    ...CLUBS.filter(k => l[k]).map(k => `on the ${LIST_NAME[k]} list`)].join("; ");
+}
+// A tune from another tradition that the Québécois session plays (Acadian, Métis) belongs on that side.
+export const homeSide = (t, p) => SIDE[t.genre] || (p && p.lists && p.lists.quebecois ? "quebec" : "other");
+
+// The two lists. They never share a tune:
+//   started  every tune he has begun (memorized, learning, or played and let go), however many that is.
+//   on       100 tunes he hasn't begun, 25 a side. Old-time, Scottish and Québécois hold what gets played most around
+//            here. "Everything else" holds the tunes he starred or was asked to learn that didn't get in that way,
+//            whatever their tradition; then the most-played tunes of other traditions fill it up.
+// Ties go to starred tunes, then wider popularity. A tune with a kept recording always has its place.
+// rows: [{ tune_id, state: "out"|"in"|"", side }]; picks: [{ tune_id, src, verdict }]; asked: Set of tune ids.
+export function playlists(tunes, { popularity = {}, rows = [], picks = [], asked = new Set() } = {}){
   const own = new Map(rows.map(r => [r.tune_id, r])), kept = new Set(picks.filter(p => p.verdict === "keep").map(p => p.tune_id));
-  const pop = t => (popularity[t.id] || {}).score || 0;
-  const firm = t => kept.has(t.id) || (own.get(t.id) || {}).state === "in" ? 0 : 1;
-  const on = {}, bench = {};
-  for (const s of SIDES){
-    const all = tunes.filter(t => ((own.get(t.id) || {}).side || sideOf(t)) === s && (own.get(t.id) || {}).state !== "out")
-      .sort((a, b) => firm(a) - firm(b) || (b.high_interest ? 1 : 0) - (a.high_interest ? 1 : 0) || pop(b) - pop(a) || a.name.localeCompare(b.name));
-    const room = Math.max(PER_SIDE, all.filter(t => !firm(t)).length);
-    on[s] = all.slice(0, room); bench[s] = all.slice(room);
+  const row = t => own.get(t.id) || {}, pop = t => popularity[t.id] || {};
+  const firm = t => kept.has(t.id) || row(t).state === "in";
+  const keen = t => t.high_interest === 1 || asked.has(t.id);
+  const order = (a, b) => firm(b) - firm(a) || playedHere(pop(b)) - playedHere(pop(a)) || keen(b) - keen(a)
+    || (pop(b).score || 0) - (pop(a).score || 0) || a.name.localeCompare(b.name);
+  const empty = () => Object.fromEntries(SIDES.map(s => [s, []]));
+  const on = empty(), bench = empty(), started = empty(), names = new Set();
+  const live = tunes.filter(t => row(t).state !== "out"), side = t => row(t).side || homeSide(t, pop(t));
+  for (const t of live.filter(t => t.status !== 2).sort((a, b) => keen(b) - keen(a) || (pop(b).score || 0) - (pop(a).score || 0) || a.name.localeCompare(b.name))) started[side(t)].push(t);
+  for (const s of SIDES) for (const t of started[s]) names.add(t.name.toLowerCase());
+  // A tune that's in the book twice takes one place: the entry he kept a recording for, starred or was asked about.
+  const fresh = [];
+  for (const t of live.filter(t => t.status === 2).sort((a, b) => firm(b) - firm(a) || keen(b) - keen(a) || order(a, b))){
+    const n = t.name.toLowerCase();
+    if (names.has(n) && !firm(t)) bench[side(t)].push(t); else { names.add(n); fresh.push(t); }
   }
-  return { on, bench };
+  const fill = (s, pool) => { for (const t of pool) (on[s].length < PER_SIDE || firm(t) ? on : bench)[s].push(t); };
+  for (const s of SIDES.filter(s => s !== "other")) fill(s, fresh.filter(t => side(t) === s).sort(order));
+  const missed = SIDES.filter(s => s !== "other").flatMap(s => bench[s]).filter(t => keen(t) && !row(t).side);
+  for (const s of SIDES) bench[s] = bench[s].filter(t => !missed.includes(t));
+  fill("other", [...missed, ...fresh.filter(t => side(t) === "other")].sort((a, b) => firm(b) - firm(a) || keen(b) - keen(a) || order(a, b)));
+  return { on, bench, started };
 }
 
 // ---------------------------------------------------------------- recordings
@@ -88,10 +122,11 @@ export function standing(t, data, picks){
 }
 
 // The tunes for one sitting: n undecided ones, taking turns between the four sides so no stretch is all reels in D.
+// lists: { side: [tune, ...] }.
 // skip: tunes passed over in this sitting. only: one side, if he chose one. dug: tunes waiting on Claude to look for more.
-export function dealSet(hundred, decided, { n = 5, skip = new Set(), only = "", start = 0 } = {}){
+export function dealSet(lists, decided, { n = 5, skip = new Set(), only = "", start = 0 } = {}){
   const piles = (only ? [only] : SIDES.map((_, i) => SIDES[(i + start) % SIDES.length]))
-    .map(s => hundred.on[s].filter(t => !decided.has(t.id) && !skip.has(t.id)));
+    .map(s => lists[s].filter(t => !decided.has(t.id) && !skip.has(t.id)));
   const out = [];
   while (out.length < n && piles.some(p => p.length)) for (const p of piles) if (p.length && out.length < n) out.push(p.shift());
   return out;
@@ -100,8 +135,8 @@ export function dealSet(hundred, decided, { n = 5, skip = new Set(), only = "", 
 // ---------------------------------------------------------------- the finished files
 
 const FRENCH = /\b(la|le|les|l'|d'|du|des|de|reel du|reel de|valse|gigue|grande|marche|brandy|quadrille|hommage|bastringue)\b|[\u00e0\u00e2\u00e7\u00e8\u00e9\u00ea\u00eb\u00ee\u00ef\u00f4\u00fb]/i;
-// Say the title in French? Only for tunes on the Québécois side whose title is French ("St. Anne's Reel" isn't).
-export const isFrench = (t, side) => (side || sideOf(t)) === "quebec" && FRENCH.test(t.name);
+// Say the title in French? Only for tunes of a French-speaking tradition whose title is French ("St. Anne's Reel" isn't).
+export const isFrench = t => /^(Qu\u00e9b\u00e9cois|Gasp\u00e9|Acadian|M\u00e9tis)$/.test(t.genre) && FRENCH.test(t.name);
 
 export const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
