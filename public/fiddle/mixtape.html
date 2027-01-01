@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mixtape · Tune Book</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Same parchment palette as the tune book. */
+:root{
+  --paper:#F1E7D2; --surface:#F8F0DE; --line:#D9C7A2;
+  --ink:#2C2013; --muted:#7C6C50;
+  --claret:#7C3138; --pine:#3E6B4A; --sun:#BD8A34; --warn:#9C4A22;
+  --radius:5px;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#18120B; --surface:#241B10; --line:#42311D;
+    --ink:#EBDCBB; --muted:#AB967A;
+    --claret:#E08A6B; --pine:#8FBE93; --sun:#E7B75B; --warn:#E39A6B;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#18120B; --surface:#241B10; --line:#42311D;
+  --ink:#EBDCBB; --muted:#AB967A;
+  --claret:#E08A6B; --pine:#8FBE93; --sun:#E7B75B; --warn:#E39A6B;
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-text-size-adjust:100%;padding-top:env(safe-area-inset-top,0px)}
+main{max-width:640px;margin:0 auto;padding:18px 16px calc(130px + env(safe-area-inset-bottom,0px))}
+a{color:var(--pine)}
+.back{font-size:14px}
+h1{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:30px;letter-spacing:-.015em;line-height:1.05;margin:10px 0 12px}
+h2{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:21px;margin:28px 0 4px}
+p{margin:0 0 10px}
+.muted,.empty{color:var(--muted)}
+button,.btn,select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:7px 12px;cursor:pointer;min-height:40px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover,.btn:hover{border-color:var(--muted)}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--pine);border-color:var(--pine);color:var(--paper);font-weight:600}
+button.link{background:none;border:0;padding:6px 0;min-height:32px;color:var(--pine);text-decoration:underline;text-align:left}
+input[type=text],input[type=url]{font:inherit;font-size:16px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;width:100%;min-height:42px}
+:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
+.tabs{display:flex;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--surface);margin-bottom:14px}
+.tabs button{flex:1 1 0;border:0;background:none;border-radius:999px;font-size:13.5px;min-height:36px;padding:4px 6px;white-space:nowrap;color:var(--muted)}
+.tabs button[aria-pressed="true"]{background:var(--ink);color:var(--paper);font-weight:500}
+
+/* The tape: four sides of 25. A filled square is a tune with its recording chosen. */
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;margin:4px 0 18px}
+.side b{font-weight:600;font-size:13.5px}
+.side span{float:right;color:var(--muted);font-size:13px}
+.cells{display:grid;grid-template-columns:repeat(13,1fr);gap:3px;margin-top:5px;clear:both}
+.cells i{aspect-ratio:1;border-radius:3px;border:1px solid var(--line)}
+.cells i.on{background:var(--c);border-color:var(--c)}
+.bars{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:0 0 12px}
+.bars i{height:6px;border-radius:3px;background:var(--line);overflow:hidden} .bars b{display:block;height:100%;background:var(--c)}
+.oldtime{--c:var(--claret)} .scottish{--c:var(--pine)} .quebec{--c:var(--sun)} .other{--c:var(--muted)}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 18px 16px;box-shadow:0 2px 14px rgba(0,0,0,.06)}
+.kind{display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;color:var(--c)}
+.kind span{color:var(--muted);font-weight:400}
+.name{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:clamp(27px,7.6vw,38px);line-height:1.08;letter-spacing:-.015em;margin:6px 0 4px;overflow-wrap:anywhere}
+.what{color:var(--muted);margin:0 0 12px}
+#stage{margin:0 0 10px}
+#stage iframe,#stage #yt{width:100%;aspect-ratio:16/9;border:0;border-radius:var(--radius);display:block;background:#000}
+#stage audio{width:100%;height:44px;display:block}
+.open{display:block;border:1px dashed var(--line);border-radius:var(--radius);padding:16px;text-align:center}
+.rec{font-weight:600;overflow-wrap:anywhere;margin:0}
+.who{color:var(--muted);margin:0 0 6px}
+.hint{display:inline-block;font-size:13px;color:var(--warn);margin:0 10px 4px 0}
+.ends{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 2px}
+.ends button{flex-direction:column;gap:0;line-height:1.25;padding:6px 8px}
+.ends small{color:var(--muted);font-size:12.5px}
+.ends .set{border-color:var(--pine)} .ends .set small{color:var(--pine);font-weight:600}
+.more{display:flex;flex-wrap:wrap;gap:2px 18px;margin:10px 2px 0;font-size:14px}
+.panel{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.chips button{border-radius:999px;min-height:36px;padding:4px 12px;font-size:13.5px}
+.chips button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.row{display:flex;gap:8px;margin-top:8px} .row input{flex:1}
+.list{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.list li{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}
+.list li>div{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+.list small{display:block;color:var(--muted);font-size:13px}
+.list .t{font-weight:600}
+.list .dot{flex:0 0 11px;height:11px;border-radius:3px;border:1px solid var(--line)} .list .dot.on{background:var(--c);border-color:var(--c)}
+.list button{flex:0 0 auto;font-size:13.5px;min-height:38px}
+.list .tune{flex:1 1 0;justify-content:flex-start;text-align:left;border:0;background:none;padding:0;font-size:15px}
+.list li.playing .t{color:var(--pine)}
+.nudge{display:grid;grid-template-columns:auto 1fr 1fr 1.3fr 1fr 1fr;gap:5px;align-items:center;margin-top:8px}
+.nudge span{font-size:13.5px;min-width:42px} .nudge button{padding:4px 2px;font-size:13.5px}
+details{margin-top:14px} summary{cursor:pointer;padding:6px 0;color:var(--pine)}
+.dock{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));z-index:5}
+.dock div{max-width:608px;margin:0 auto;display:grid;grid-template-columns:1fr 1.5fr;gap:10px}
+.dock button{min-height:54px;font-size:16px;border-radius:10px}
+.toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);
+  padding:10px 14px;border-radius:8px;font-size:14px;display:flex;gap:14px;align-items:center;z-index:20;width:max-content;max-width:calc(100vw - 32px);box-shadow:0 4px 20px rgba(0,0,0,.2)}
+.toast button{background:none;border:0;color:var(--paper);text-decoration:underline;padding:0;font-size:14px;min-height:0;white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="/fiddle">&larr; Tune book</a>
+  <h1>Mixtape</h1>
+  <div id="top"></div>
+  <div id="stage"></div>
+  <div id="app"><p class="empty">Finding the tape…</p></div>
+</main>
+<p class="sr" id="live" aria-live="polite"></p>
+
+<script type="module">
+// The mixtape (F15 in ROADMAP.md): 100 tunes, and Nate's choice of recording for each. What's on it and which recording
+// plays next is decided in mixtape.js; this file draws it and runs the players.
+import { SIDES, SIDE_NAME, MAX_KEEPS, theHundred, standing, dealSet, clock, sideOf } from "/fiddle/mixtape.js";
+
+const API = "/fiddle/api/";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
+const SET = 5;
+const WISHES = ["Slower", "Faster, more danceable", "Solo fiddle", "Older source player", "With a band", "By a player I like"];
+
+let data, mix, types = new Map(), hundred, view = "pick";
+let set = [], at = 0, done = [], skips = new Set(), only = "", session = false;      // the sitting in progress
+let tune = null, rec = null, adding = false, stamps = {}, panel = "", busy = false;
+let tape = null;                                                                       // what "play" is playing: { list, i }
+
+async function api(method, path, body, raw){
+  const opts = { method, credentials:"same-origin", headers:{} };
+  if (raw) opts.body = raw;
+  else if (body !== undefined){ opts.headers["content-type"] = "application/json"; opts.body = JSON.stringify(body); }
+  for (let attempt = 0; ; attempt++){
+    let res;
+    try { res = await fetch(API + path, opts); }
+    catch (e) { if (attempt < 2 && !raw){ await new Promise(r => setTimeout(r, 800)); continue; } throw new Error("You\u2019re offline or the server can\u2019t be reached."); }
+    if (res.status >= 500 && attempt < 2 && !raw){ await new Promise(r => setTimeout(r, 800)); continue; }
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || ("Error " + res.status));
+    return out;
+  }
+}
+
+async function load(){
+  data = await api("GET", "data");
+  if (!data.editor){
+    $("app").innerHTML = `<p class="empty">The mixtape is just for Nate. ${data.viewer ? "" : `<a href="/fiddle">Sign in on the tune book</a> to work on it.`}</p>`;
+    return false;
+  }
+  mix = await api("GET", "mixtape");
+  types = new Map((data.research || []).map(r => [r.tune_id, r.type]));
+  sort();
+  return true;
+}
+function sort(){ hundred = theHundred(data.tunes, { popularity: data.popularity, rows: mix.rows, picks: mix.picks }); }
+
+const T = id => data.tunes.find(t => t.id === id);
+const rowOf = id => mix.rows.find(r => r.tune_id === id) || { state:"", side:"", say:"", dig:"" };
+const side = t => rowOf(t.id).side || sideOf(t);
+const stand = t => standing(t, data, mix.picks);
+const keeps = t => mix.picks.filter(p => p.tune_id === t.id && p.verdict === "keep");
+const trim = r => r?.media && mix.trims.find(x => x.media_id === r.media.id) || {};
+const settled = () => new Set([...mix.picks.filter(p => p.verdict === "keep").map(p => p.tune_id), ...mix.rows.filter(r => r.dig).map(r => r.tune_id)]);
+const all = () => SIDES.flatMap(s => hundred.on[s]);
+// Where a recording starts and ends: what he set, else what the job heard, else the link's own start time.
+const from = (r, p) => p?.t0 ?? trim(r).t0 ?? (r?.at || 0);
+const to = (r, p) => p?.t1 ?? trim(r).t1 ?? null;
+
+async function savePick(t, src, body){
+  const row = await api("PUT", "mixtape/pick", { tune_id: t.id, src, ...body });
+  mix.picks = mix.picks.filter(p => !(p.tune_id === t.id && p.src === src));
+  if (row.verdict) mix.picks.push(row);
+  sort();
+}
+async function saveTune(t, body){
+  const row = await api("PUT", "mixtape/tune", { tune_id: t.id, ...body });
+  mix.rows = mix.rows.filter(r => r.tune_id !== t.id).concat(row);
+  sort();
+}
+
+// ------------------------------------------------------------ players: one at a time, whatever it came from
+
+const player = { kind:"", el:null, yt:null, end:null, onEnd:null, timer:null, n:0,
+  // What's on the stage stays there until something else plays, so redrawing the page never interrupts the music.
+  async play(r, t0, t1, onEnd){
+    const n = ++this.n, stage = $("stage");
+    this.end = t1; this.onEnd = onEnd; clearInterval(this.timer);
+    if (r.kind === "drive"){
+      this.drop("drive");
+      if (!this.el){ this.el = document.createElement("audio"); this.el.controls = true; stage.replaceChildren(this.el);
+        this.el.onended = () => this.finish(); this.el.onerror = () => toast("Couldn\u2019t play that recording."); }
+      this.el.src = `${API}media/${r.media.id}/${data.mediaToken}/${encodeURIComponent(r.media.name)}#t=${t0}`;
+      this.el.currentTime = t0;
+      this.el.play().catch(() => {});
+    } else if (r.kind === "youtube"){
+      await ytReady();
+      if (n !== this.n) return;
+      if (this.kind === "youtube" && this.yt) this.yt.loadVideoById({ videoId: r.yt, startSeconds: t0 });
+      else {
+        this.drop("youtube");
+        stage.innerHTML = `<div id="yt"></div>`;
+        this.yt = new YT.Player("yt", { host:"https://www.youtube-nocookie.com", videoId: r.yt, playerVars:{ autoplay:1, rel:0, playsinline:1, start: Math.floor(t0) },
+          events:{ onReady: e => e.target.playVideo(), onStateChange: e => { if (e.data === 0) this.finish(); },
+            onError: e => { toast(e.data === 101 || e.data === 150 ? "YouTube won\u2019t play this one here." : "YouTube couldn\u2019t play this one.", ["Open it", () => window.open(rec?.url || tape?.list[tape.i]?.rec.url, "_blank", "noopener")]); if (tape) setTimeout(() => this.finish(), 1500); } } });
+      }
+    } else {
+      this.drop("link");
+      stage.innerHTML = `<a class="open" href="${esc(r.url)}" target="_blank" rel="noopener">Listen at ${esc(new URL(r.url).hostname.replace(/^www\./, ""))} \u2197</a>`;
+      if (tape) setTimeout(() => n === this.n && this.finish(), 50);
+    }
+    this.timer = setInterval(() => { const now = this.time(); if (this.end && now !== null && now >= this.end && now < this.end + 2) this.finish(); tick(); }, 200);
+  },
+  drop(kind){ if (this.kind === kind) return; this.el?.pause(); this.el = null; try { this.yt?.destroy(); } catch (e) {} this.yt = null; this.kind = kind; $("stage").replaceChildren(); },
+  finish(){ const f = this.onEnd; this.onEnd = null; this.pause(); f?.(); },
+  pause(){ this.end = null; this.el?.pause(); try { this.yt?.pauseVideo(); } catch (e) {} },
+  stop(){ this.n++; clearInterval(this.timer); this.onEnd = null; this.end = null; this.drop(""); },
+  time(){ try { return this.el ? this.el.currentTime : this.yt ? this.yt.getCurrentTime() : null; } catch (e) { return null; } },
+  length(){ try { const d = this.el ? this.el.duration : this.yt?.getDuration(); return d > 0 && Number.isFinite(d) ? d : null; } catch (e) { return null; } },
+};
+let ytLoading = null;
+function ytReady(){
+  if (window.YT?.Player) return Promise.resolve();
+  return ytLoading ??= new Promise((ok, no) => {
+    window.onYouTubeIframeAPIReady = ok;
+    const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; s.onerror = () => { ytLoading = null; no(new Error("YouTube couldn\u2019t be reached.")); };
+    document.head.append(s);
+  });
+}
+const start = (r, t0, t1, onEnd) => player.play(r, t0, t1, onEnd).catch(e => toast(e.message));
+function tick(){ const e = $("now"); if (e){ const s = player.time(); if (s !== null) e.textContent = clock(s); } }
+
+// ------------------------------------------------------------ choosing
+
+function begin(){
+  session = true; done = []; at = 0; tape = null;
+  set = dealSet(hundred, settled(), { n: SET, skip: skips, only, start: keepCount() % 4 });
+  if (!set.length && skips.size){ skips.clear(); set = dealSet(hundred, settled(), { n: SET, only }); }
+  show(set[0] || null);
+}
+const keepCount = () => all().filter(t => keeps(t).length).length;
+
+// Puts a tune on the stage with the best recording he hasn't passed on, and plays it.
+function show(t, src){
+  tune = t; panel = ""; stamps = {}; adding = false; tape = null;
+  if (!t){ rec = null; player.stop(); return render(); }
+  const s = stand(t);
+  cue(src ? s.all.find(c => c.src === src) : s.next);
+}
+function cue(r){
+  rec = r || null; stamps = {}; panel = "";
+  if (rec) start(rec, from(rec, pickOf()), to(rec, pickOf()), null); else player.stop();
+  render(); scrollTo({ top: 0 });
+  $("live").textContent = rec ? `${tune.name}: ${rec.label}` : tune.name;
+}
+const pickOf = () => mix.picks.find(p => p.tune_id === tune?.id && p.src === rec?.src);
+const body = () => ({ ...("t0" in stamps ? { t0: stamps.t0 } : {}), ...("t1" in stamps ? { t1: stamps.t1 } : {}) });
+
+function onward(){
+  const i = set.indexOf(tune);
+  if (!session || i < 0){ session = false; tune = null; rec = null; player.stop(); return render(); }
+  at = i + 1; show(set[at] || null);
+}
+async function act(fn){
+  if (busy) return;
+  busy = true; document.querySelectorAll(".dock button").forEach(b => b.disabled = true);
+  try { await fn(); } catch (e) { render(); toast("That didn\u2019t save: " + e.message); }
+  busy = false; document.querySelectorAll(".dock button").forEach(b => b.disabled = false);
+}
+const keep = () => act(async () => {
+  const t = tune, r = rec, was = pickOf();
+  await savePick(t, r.src, { verdict:"keep", ...body() });
+  if (!done.includes(t.id)) done.push(t.id);
+  const more = stand(t).next && keeps(t).length < MAX_KEEPS;
+  onward();
+  toast(`${t.name} is on the tape.`, ...(more ? [["Add a second version", () => { show(t); }]] : []),
+    ["Undo", async () => { await savePick(t, r.src, { verdict: was?.verdict || null }); done = done.filter(x => x !== t.id); show(t, r.src); }]);
+});
+const pass = () => act(async () => {
+  const t = tune, r = rec;
+  await savePick(t, r.src, { verdict:"no" });
+  cue(stand(t).next);
+  toast("Passed on that one.", ["Go back", async () => { await savePick(t, r.src, { verdict:null }); show(t, r.src); }]);
+});
+
+// ------------------------------------------------------------ drawing
+
+function tabs(){
+  const n = chores().length;
+  return `<div class="tabs" role="group" aria-label="Part of the mixtape">${[["pick", "Choose"], ["tape", "The tape"], ["fix", "Finish" + (n ? ` (${n})` : "")]]
+    .map(([v, l]) => `<button type="button" data-view="${v}" aria-pressed="${v === view}">${l}</button>`).join("")}</div>`;
+}
+function sidesHtml(){
+  if (view === "pick" && tune) return `<div class="bars" aria-hidden="true">${SIDES.map(s => `<i class="${s}"><b style="width:${100 * hundred.on[s].filter(t => keeps(t).length).length / hundred.on[s].length}%"></b></i>`).join("")}</div>`;
+  return `<div class="sides">${SIDES.map(s => `<div class="side ${s}"><b>${SIDE_NAME[s]}</b><span>${hundred.on[s].filter(t => keeps(t).length).length} of ${hundred.on[s].length}</span>
+    <div class="cells" aria-hidden="true">${hundred.on[s].map(t => `<i class="${keeps(t).length ? "on" : ""}" title="${esc(t.name)}"></i>`).join("")}</div></div>`).join("")}</div>`;
+}
+const WHERE = { drive:"Your Drive", youtube:"YouTube" };
+function recLine(r){ return `${esc(r.who || "Player not noted")}${r.kind !== "drive" ? ` \u00b7 ${WHERE[r.kind] || esc(new URL(r.url).hostname.replace(/^www\./, ""))}` : ""}`; }
+
+function pickHtml(){
+  if (!tune) return session ? setDone() : home();
+  const t = tune, s = stand(t), p = pickOf(), k = keeps(t), t0 = stamps.t0 ?? p?.t0, t1 = stamps.t1 ?? p?.t1, auto = trim(rec);
+  const row = rowOf(t.id), place = session && set.includes(t) ? `${set.indexOf(t) + 1} of ${set.length}` : "";
+  return `<article class="card ${side(t)}">
+    <div class="kind">${SIDE_NAME[side(t)]}<span>${place}</span></div>
+    <h2 class="name">${esc(t.name)}</h2>
+    <p class="what">${esc([t.key && t.key !== "?" ? t.key : "", types.get(t.id)].filter(Boolean).join(" \u00b7 "))}${t.high_interest ? " \u00b7 \u2605" : ""}</p>
+    ${rec ? `<p class="rec">${esc(rec.label)}</p><p class="who">${recLine(rec)}</p>
+      ${rec.medley ? `<span class="hint">Might be a set of tunes: mark just this one</span>` : ""}${rec.lesson ? `<span class="hint">Might be a lesson: mark the full-speed part</span>` : ""}
+      ${rec.kind === "link" ? "" : `<div class="ends">
+        <button type="button" data-stamp="t0" class="${t0 != null ? "set" : ""}">Tune starts here<small>${t0 != null ? clock(t0) : auto.t0 != null ? `found at ${clock(auto.t0)}` : "if there\u2019s talking first"}</small></button>
+        <button type="button" data-stamp="t1" class="${t1 != null ? "set" : ""}">Tune ends here<small>${t1 != null ? clock(t1) : auto.t1 != null ? `found at ${clock(auto.t1)}` : "if it runs on"}</small></button></div>
+      ${t0 != null || t1 != null ? `<button type="button" class="link" data-act="unstamp">Clear the marks</button>` : ""}`}`
+    : `<p><b>${row.dig ? "I\u2019m looking for more of these." : s.all.length ? "That\u2019s every recording I have for this one." : "No recordings for this one yet."}</b></p>
+      <p class="muted">${row.dig ? esc(row.dig) : "Ask for more, and the next time Claude works on the tape it will go looking."}</p>`}
+    ${panel === "dig" || (!rec && !row.dig && panel !== "url") ? digHtml() : panel === "url" ? urlHtml() : panel === "all" ? allHtml(s, k) : ""}
+    </article>
+    <div class="more">
+      ${session && set.includes(t) ? `<button type="button" class="link" data-act="later">Not now</button>` : `<button type="button" class="link" data-act="close">Done with this tune</button>`}
+      ${s.all.length > 1 ? `<button type="button" class="link" data-panel="all">All ${s.all.length} recordings</button>` : ""}
+      ${rec ? `<button type="button" class="link" data-panel="dig">Ask for others</button>` : ""}
+      <button type="button" class="link" data-panel="url">I have a link</button>
+      <button type="button" class="link" data-act="off">Take it off the list</button></div>`;
+}
+const digHtml = () => `<div class="panel"><p>What would suit this tune better?</p><div class="chips">${WISHES.map(w => `<button type="button" data-wish="${esc(w)}" aria-pressed="false">${esc(w)}</button>`).join("")}</div>
+  <input type="text" id="wish" maxlength="250" placeholder="Anything else? (optional)" aria-label="Anything else?"><div class="row"><button type="button" class="primary" data-act="dig">Ask Claude to look</button></div></div>`;
+const urlHtml = () => `<div class="panel"><p>Paste a link to a recording of this tune.</p><div class="row"><input type="url" id="url" placeholder="https://" aria-label="Link"><button type="button" class="primary" data-act="url">Add</button></div></div>`;
+const allHtml = (s, k) => `<div class="panel"><ul class="list">${s.all.map(c => { const p = mix.picks.find(x => x.tune_id === tune.id && x.src === c.src);
+  return `<li><div><span class="t">${esc(c.label)}</span><small>${recLine(c)}${p ? p.verdict === "keep" ? " \u00b7 <b>on the tape</b>" : " \u00b7 passed on" : ""}</small></div><button type="button" data-hear="${esc(c.src)}">${c === rec ? "Playing" : "Hear it"}</button></li>`; }).join("")}</ul></div>`;
+
+function home(){
+  const k = keepCount(), left = all().filter(t => !settled().has(t.id)).length;
+  return `<div class="card"><p class="name" style="font-size:26px">${k ? `${k} on the tape, ${left} to go` : "A hundred tunes, four sides"}</p>
+    <p>I play you my best guess for a tune. Keep it, or hear the next one. ${SET} tunes makes a set, then you can play back what you picked.</p>
+    <div class="chips" role="group" aria-label="Which side">${[["", "All four sides"], ...SIDES.map(s => [s, SIDE_NAME[s]])].map(([v, l]) => `<button type="button" data-only="${v}" aria-pressed="${v === only}">${l}</button>`).join("")}</div>
+    <button type="button" class="primary" data-act="begin" style="width:100%;min-height:54px;font-size:16px" ${left ? "" : "disabled"}>${left ? "Play me a set" : "Every tune is settled"}</button></div>`;
+}
+function setDone(){
+  const got = done.map(T);
+  return `<div class="card"><p class="name" style="font-size:26px">${got.length ? "That\u2019s a set" : "Nothing kept this time"}</p>
+    <p class="muted">${got.length ? `${esc(got.map(t => t.name).join(", "))}.` : "The tunes you passed over will come around again."}</p>
+    ${got.length ? `<div class="row"><button type="button" class="primary" data-act="playset" style="flex:1;min-height:50px">${tape ? "Play it again" : "Play it back"}</button><button type="button" data-act="begin" style="flex:1">Another set</button></div>`
+      : `<button type="button" class="primary" data-act="begin">Another set</button>`}
+    <button type="button" class="link" data-act="home">That\u2019s enough for now</button></div>${tape ? nowHtml() : ""}`;
+}
+
+// ------------------------------------------------------------ the tape
+
+const nowHtml = () => { const x = tape.list[tape.i]; return `<p class="rec" style="margin-top:14px">${esc(x.t.name)}</p><p class="who">${recLine(x.rec)} \u00b7 ${tape.i + 1} of ${tape.list.length}</p>
+  <div class="row"><button type="button" data-act="prev">Back</button><button type="button" data-act="nexttrack">Next</button><button type="button" data-act="stoptape">Stop</button></div>`; };
+// Tunes from different sides follow each other, like a mixtape and not like a filing cabinet.
+function running(){
+  const lists = SIDES.map(s => hundred.on[s].filter(t => keeps(t).length)), out = [];
+  for (let i = 0; lists.some(l => l[i]); i++) for (const l of lists) if (l[i]) out.push(l[i]);
+  return tracks(out);
+}
+const tracks = list => list.flatMap(t => stand(t).keeps.filter(k => k.rec).map(k => ({ t, rec: k.rec, p: k })));
+function playTape(list, i = 0){
+  if (!list.length || i >= list.length || i < 0){ tape = null; player.stop(); return render(); }
+  tape = { list, i }; tune = null; rec = null;
+  const x = list[i];
+  start(x.rec, from(x.rec, x.p), to(x.rec, x.p), () => setTimeout(() => tape?.list === list && tape.i === i && playTape(list, i + 1), 900));
+  render();
+}
+function tapeHtml(){
+  const k = keepCount(), out = mix.rows.filter(r => r.state === "out").map(r => T(r.tune_id)).filter(Boolean);
+  return `${k ? `<button type="button" class="primary" data-act="playall" style="width:100%;min-height:50px">Play the tape so far</button>${tape ? nowHtml() : ""}` : `<p class="muted">Nothing chosen yet. These are the hundred tunes I\u2019d start from: the most popular on each side, high interest first. Tap one to choose its recording.</p>`}
+    ${SIDES.map(s => `<h2>${SIDE_NAME[s]}</h2><ul class="list ${s}">${hundred.on[s].map(t => { const ks = stand(t).keeps, d = rowOf(t.id).dig;
+      return `<li class="${tape && tape.list[tape.i].t === t ? "playing" : ""}"><span class="dot ${ks.length ? "on" : ""}"></span><button type="button" class="tune" data-tune="${t.id}"><div><span class="t">${esc(t.name)}</span><small>${ks.length ? ks.map(x => x.rec ? esc(x.rec.kind === "drive" ? x.rec.label : x.rec.who || x.rec.label) : "recording is gone").join("; ") : d ? "looking for more recordings" : "not chosen"}</small></div></button></li>`; }).join("")}</ul>
+      ${hundred.bench[s].length ? `<details><summary>Add a tune to this side</summary><ul class="list">${hundred.bench[s].slice(0, 60).map(t => `<li><div>${esc(t.name)}</div><button type="button" data-in="${t.id}">Add</button></li>`).join("")}</ul></details>` : ""}`).join("")}
+    ${out.length ? `<h2>Taken off</h2><ul class="list">${out.map(t => `<li><div>${esc(t.name)}</div><button type="button" data-back="${t.id}">Put back</button></li>`).join("")}</ul>` : ""}`;
+}
+
+// ------------------------------------------------------------ finishing: check the cuts, find the files
+
+// Only recordings that become files need their cut checked, and only once the job has had a listen.
+const chores = () => tracks(all()).map(x => ({ ...x, cut: x.rec.kind === "drive" && !x.p.ok && (trim(x.rec).media_id || x.p.t0 != null), file: x.rec.kind !== "drive" })).filter(x => x.cut || x.file);
+function fixHtml(){
+  const list = chores(), cuts = list.filter(x => x.cut), files = list.filter(x => x.file), digs = mix.rows.filter(r => r.dig).map(r => T(r.tune_id)).filter(Boolean);
+  const made = mix.files.filter(f => f.version === "plain").length, latest = mix.files.reduce((a, f) => f.made_at > a ? f.made_at : a, "");
+  const c = cuts[0];
+  return `<h2 style="margin-top:0">Check the cuts</h2>
+    ${c ? cutHtml(c, cuts.length) : `<p class="muted">${keepCount() ? "Every cut has been checked." : "Once you\u2019ve kept some recordings, this plays the first and last few seconds of each."}</p>`}
+    <h2>Needs a file</h2>
+    <p class="muted">These play here from YouTube or another site, but a playlist you own needs an audio file. Buy or download it, then add it here, and it\u2019s cut and named for you.</p>
+    <ul class="list">${files.map(x => { const q = encodeURIComponent(`${x.t.name} ${x.rec.who}`.trim()); return `<li style="flex-wrap:wrap"><div><span class="t">${esc(x.t.name)}</span><small>${recLine(x.rec)}</small>
+      <small><a href="https://bandcamp.com/search?q=${q}" target="_blank" rel="noopener">Bandcamp</a> \u00b7 <a href="https://www.qobuz.com/us-en/search/tracks/${q}" target="_blank" rel="noopener">Qobuz</a> \u00b7 <a href="https://music.amazon.com/search/${q}" target="_blank" rel="noopener">Amazon</a> \u00b7 <a href="${esc(x.rec.url)}" target="_blank" rel="noopener">Original</a></small></div>
+      <button type="button" data-file="${x.t.id}" data-src="${esc(x.p.src)}">Add file</button></li>`; }).join("") || `<li class="muted">Nothing waiting.</li>`}</ul>
+    ${digs.length ? `<h2>Claude is looking for</h2><ul class="list">${digs.map(t => `<li><div><span class="t">${esc(t.name)}</span><small>${esc(rowOf(t.id).dig)}</small></div><button type="button" data-undig="${t.id}">Cancel</button></li>`).join("")}</ul>` : ""}
+    <h2>In your Drive</h2><p class="muted">${made ? `${made} recording${made === 1 ? "" : "s"} in Fiddle \u203a Mixtape, once plain and once with the name spoken. Last updated ${esc(new Date(latest).toLocaleString([], { dateStyle:"medium", timeStyle:"short" }))}.` : "Nothing made yet."} New ones are made overnight.</p>`;
+}
+let cutKey = "";
+function cutHtml(c, n){
+  cutKey = c.t.id + " " + c.p.src;
+  const t0 = from(c.rec, c.p), t1 = to(c.rec, c.p), row = (k, label, v) => `<div class="nudge"><span>${label}</span>${[-1, -.2].map(d => `<button type="button" data-nudge="${k}" data-by="${d}">\u2212${-d}s</button>`).join("")}
+    <button type="button" data-edge="${k}"><b>${v == null ? "Play" : clock(v) + "." + Math.floor(v * 10 % 10)}</b></button>${[.2, 1].map(d => `<button type="button" data-nudge="${k}" data-by="${d}">+${d}s</button>`).join("")}</div>`;
+  return `<div class="card ${side(c.t)}"><div class="kind">${SIDE_NAME[side(c.t)]}<span>${n} to check</span></div><p class="rec" style="font-size:19px">${esc(c.t.name)}</p><p class="who">${recLine(c.rec)}</p>
+    <p>${trim(c.rec).t0 != null && c.p.t0 == null ? "I found where the playing starts and stops." : ""} Tap the times to hear the first and last few seconds.</p>
+    ${row("t0", "Start", t0)}${row("t1", "End", t1)}
+    <div class="row"><button type="button" class="primary" data-act="cutok" style="flex:1;min-height:48px">Both ends are clean</button></div></div>`;
+}
+const cutNow = () => chores().find(x => x.cut && x.t.id + " " + x.p.src === cutKey);
+async function edge(k){
+  const c = cutNow(); if (!c) return;
+  const t0 = from(c.rec, c.p);
+  let t1 = to(c.rec, c.p);
+  if (k === "t0") return start(c.rec, t0, t0 + 4, null);
+  if (t1 == null){       // the end of the file: its length is only known once it has loaded
+    await start(c.rec, t0, null, null);
+    for (let i = 0; i < 40 && !player.length(); i++) await new Promise(r => setTimeout(r, 150));
+    t1 = player.length(); if (!t1) return toast("Couldn\u2019t tell how long this one is.");
+  }
+  start(c.rec, Math.max(t0, t1 - 4), t1, null);
+}
+async function nudge(k, by){
+  const c = cutNow(); if (!c) return;
+  let v = k === "t0" ? from(c.rec, c.p) : to(c.rec, c.p) ?? player.length();
+  if (v == null) return toast("Play the end first, so its time is known.");
+  await savePick(c.t, c.p.src, { [k]: Math.max(0, v + by) });
+  render(); edge(k);
+}
+
+function render(){
+  $("top").innerHTML = tabs() + (view === "fix" ? "" : sidesHtml());
+  $("app").innerHTML = (view === "pick" ? pickHtml() : view === "tape" ? tapeHtml() : fixHtml())
+    + (view === "pick" && tune && rec ? `<div class="dock"><div><button type="button" data-act="pass">${pickOf()?.verdict === "keep" ? "Swap it out" : "Next recording"}</button><button type="button" class="primary" data-act="keep">${pickOf()?.verdict === "keep" ? "Save it" : "Keep this one"}</button></div></div>` : "");
+}
+
+// ------------------------------------------------------------ doing
+
+const ACT = {
+  begin, keep, pass, home(){ session = false; tape = null; player.stop(); render(); }, close(){ session = false; tune = rec = null; player.stop(); view = "tape"; render(); },
+  later(){ skips.add(tune.id); onward(); }, unstamp(){ const p = pickOf(); stamps = p ? { t0:null, t1:null } : {}; render(); },
+  playset(){ playTape(tracks(done.map(T))); }, playall(){ playTape(running()); }, prev(){ playTape(tape.list, Math.max(0, tape.i - 1)); }, nexttrack(){ playTape(tape.list, tape.i + 1); }, stoptape(){ playTape([]); },
+  async off(){ const t = tune; await saveTune(t, { state:"out" }); onward(); toast(`${t.name} is off the list.`, ["Undo", async () => { await saveTune(t, { state:"" }); view = "pick"; show(t); }]); },
+  async dig(){
+    const w = [...document.querySelectorAll('[data-wish][aria-pressed="true"]')].map(b => b.dataset.wish), t = tune;
+    await saveTune(t, { dig: [...w, $("wish").value.trim()].filter(Boolean).join("; ") || "More recordings" });
+    onward(); toast(`Noted. ${t.name} will come back once there\u2019s more to hear.`, ["Undo", async () => { await saveTune(t, { dig:"" }); show(t); }]);
+  },
+  async url(){
+    const url = $("url").value.trim(), t = tune;
+    if (!/^https?:\/\/\S+\.\S+/.test(url)) return toast("Paste the whole link, starting with https://");
+    const had = data.refs.find(r => r.tune_id === t.id && r.url === url);
+    if (!had){ await api("POST", "research/import", { tunes:[], refs:[{ tune_id:t.id, url, title:"A link you added", origin:"mine", category:"other" }] }); data = await api("GET", "data"); sort(); set = set.map(x => T(x.id)); }
+    const r = data.refs.find(r => r.tune_id === t.id && r.url === url);
+    show(T(t.id), r && "r:" + r.id);
+  },
+  async cutok(){ const c = cutNow(); player.stop(); await savePick(c.t, c.p.src, { ok:true }); render(); const n = cutNow() || chores().find(x => x.cut); if (n) edge("t0"); },
+};
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest("main button"); if (!b) return;
+  const d = b.dataset;
+  try {
+    if (d.view){ view = d.view; if (view !== "pick"){ session = false; tune = rec = null; } tape = null; player.stop(); render(); }
+    else if (d.act) await ACT[d.act]();
+    else if (d.only !== undefined){ only = d.only; render(); }
+    else if (d.stamp){ const s = player.time(); if (s === null) return toast("Start it playing first."); stamps[d.stamp] = Math.max(0, Math.round((s - (d.stamp === "t0" ? .3 : 0)) * 10) / 10); render(); }
+    else if (d.panel){ panel = panel === d.panel ? "" : d.panel; render(); if (panel === "url") $("url").focus(); }
+    else if (d.wish) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
+    else if (d.hear) cue(stand(tune).all.find(c => c.src === d.hear));
+    else if (d.tune){ const t = T(+d.tune), k = stand(t).keeps.find(x => x.rec); session = false; view = "pick"; show(t, k?.src); }
+    else if (d.in){ await saveTune(T(+d.in), { state:"in" }); render(); toast(`${T(+d.in).name} is on the list.`); }
+    else if (d.back){ await saveTune(T(+d.back), { state:"" }); render(); }
+    else if (d.undig){ await saveTune(T(+d.undig), { dig:"" }); render(); }
+    else if (d.edge) await edge(d.edge);
+    else if (d.nudge) await nudge(d.nudge, +d.by);
+    else if (d.file) addFile(T(+d.file), d.src, b);
+  } catch (err) { toast("That didn\u2019t work: " + err.message); }
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.id === "url") return ACT.url().catch(err => toast(err.message));
+  if (view !== "pick" || !tune || !rec || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input,button,a,audio,select")) return;
+  if (e.key === "k" || e.key === "K") keep(); else if (e.key === "n" || e.key === "N" || e.key === "ArrowRight") pass();
+  else if (e.key === "[" || e.key === "]") document.querySelector(`[data-stamp="${e.key === "[" ? "t0" : "t1"}"]`)?.click();
+});
+
+function addFile(t, src, btn){
+  const i = document.createElement("input"); i.type = "file"; i.accept = "audio/*,.mp3,.m4a,.flac,.wav,.ogg";
+  i.onchange = async () => {
+    const f = i.files[0]; if (!f) return;
+    btn.disabled = true; btn.textContent = "Saving\u2026";
+    try {
+      await api("POST", `mixtape/upload?tune_id=${t.id}&src=${encodeURIComponent(src)}&name=${encodeURIComponent(f.name)}`, undefined, f);
+      await load(); render(); toast(`Saved to your Drive. ${t.name} will be cut tonight.`);
+    } catch (e) { btn.disabled = false; btn.textContent = "Add file"; toast("That didn\u2019t save: " + e.message); }
+  };
+  i.click();
+}
+
+let toastTimer = null;
+function toast(msg, ...actions){
+  document.querySelector(".toast")?.remove();
+  const t = document.createElement("div");
+  t.className = "toast"; t.setAttribute("role", "status");
+  t.innerHTML = `<span>${esc(msg)}</span>`;
+  for (const [label, fn] of actions){ const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    b.onclick = async () => { t.remove(); try { await fn(); } catch (e) { toast("That didn\u2019t work: " + e.message); } }; t.appendChild(b); }
+  document.body.appendChild(t);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 7000);
+}
+
+load().then(ok => { if (!ok) return; const id = +new URLSearchParams(location.search).get("tune"), t = id && T(id); if (t) tune = t, rec = stand(t).next; render(); })
+  .catch(e => { $("app").innerHTML = `<p class="empty">Couldn\u2019t load the tape: ${esc(e.message)}</p>`; });
+</script>
+</body>
+</html>
