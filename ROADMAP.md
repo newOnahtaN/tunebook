@@ -602,8 +602,8 @@ A popular local tune that isn't in the book gets added, with research, in any tr
 counts are refreshed, check the top of each sheet for new ones: enough to fill 25 a side with a few to spare.
 
 The rules are in `playlists()` in `public/fiddle/mixtape.js`. A switch says each tune's name, kind ("contra jig") and key before and
-after it; the nightly job makes those clips (`mix_names`). `kindWords()` picks the words; he calls an old-time reel or breakdown
-a hoedown. The voice says the first key in the key field and skips one with a question mark, so the first key must be right.
+after it; the nightly job makes those clips (`mix_names`). `kindWords()` picks the words; an old-time reel or breakdown
+is called a breakdown (Nate, Jan 1 2027). The voice says the first key in the key field and skips one with a question mark, so the first key must be right.
 
 **How it works:** `/fiddle/mixtape` has three parts. *Choose* plays the best guess for a tune: "Keep" (up to three),
 "Next recording" or "Next tune", in sets of six that take turns between the sides and end with playing back what he kept. *The tape* lists
