@@ -94,7 +94,7 @@ support. A score of 1 is still worth recording: it marks the tune as researched.
 Run it when the session sheets have moved on, after editing the hearsay or jam-list files, or after adding tunes.
 
 1. Open `https://nategrimwood.com/fiddle/popularity` in a browser tab signed in as the editor. The script reads the
-   Google Sheets gviz CSVs and raw.githubusercontent.com cross-origin, which works from that origin.
+   Google Sheets gviz CSVs and media.githubusercontent.com cross-origin, which works from that origin.
 2. Get the script's text (for example from `https://github.com/newOnahtaN/tunebook/raw/refs/heads/main/data/popularity/evidence_pipeline.js`
    in a github.com tab, carried over in `window.name` across a same-tab navigation) and `eval` it in the site tab.
    It finishes asynchronously: wait for `window.__done` to be `'ok'` (or `'ERR ...'`).
