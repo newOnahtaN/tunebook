@@ -13,7 +13,7 @@
 :root{
   --paper:#F1E7D2; --surface:#F8F0DE; --line:#D9C7A2;
   --ink:#2C2013; --muted:#7C6C50;
-  --claret:#7C3138; --pine:#3E6B4A; --sun:#BD8A34; --warn:#9C4A22;
+  --claret:#7C3138; --pine:#3E6B4A; --sun:#BD8A34; --blue:#3F6079; --leaf:#77862F; --warn:#9C4A22;
   --radius:5px;
   color-scheme:light dark;
 }
@@ -21,13 +21,13 @@
   :root:not([data-theme="light"]){
     --paper:#18120B; --surface:#241B10; --line:#42311D;
     --ink:#EBDCBB; --muted:#AB967A;
-    --claret:#E08A6B; --pine:#8FBE93; --sun:#E7B75B; --warn:#E39A6B;
+    --claret:#E08A6B; --pine:#8FBE93; --sun:#E7B75B; --blue:#8FB4CE; --leaf:#BBC66A; --warn:#E39A6B;
   }
 }
 :root[data-theme="dark"]{
   --paper:#18120B; --surface:#241B10; --line:#42311D;
   --ink:#EBDCBB; --muted:#AB967A;
-  --claret:#E08A6B; --pine:#8FBE93; --sun:#E7B75B; --warn:#E39A6B;
+  --claret:#E08A6B; --pine:#8FBE93; --sun:#E7B75B; --blue:#8FB4CE; --leaf:#BBC66A; --warn:#E39A6B;
 }
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -51,16 +51,17 @@ input[type=text],input[type=url]{font:inherit;font-size:16px;color:var(--ink);ba
 .tabs button{flex:1 1 0;border:0;background:none;border-radius:999px;font-size:13.5px;min-height:36px;padding:4px 6px;white-space:nowrap;color:var(--muted)}
 .tabs button[aria-pressed="true"]{background:var(--ink);color:var(--paper);font-weight:500}
 
-/* The tape: four sides of 25. A filled square is a tune with its recording chosen. */
+/* The tape: six sides of 25. A filled square is a tune with its recording chosen. */
 .sides{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;margin:4px 0 18px}
-.side b{font-weight:600;font-size:13.5px}
-.side span{float:right;color:var(--muted);font-size:13px}
-.cells{display:grid;grid-template-columns:repeat(13,1fr);gap:3px;margin-top:5px;clear:both}
+.side{display:flex;flex-direction:column;justify-content:flex-end}
+.side b{font-weight:600;font-size:13.5px;line-height:1.25}
+.side span{color:var(--muted);font-size:13px}
+.cells{display:grid;grid-template-columns:repeat(13,1fr);gap:3px;margin-top:5px}
 .cells i{aspect-ratio:1;border-radius:3px;border:1px solid var(--line)}
 .cells i.on{background:var(--c);border-color:var(--c)}
-.bars{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:0 0 12px}
+.bars{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin:0 0 12px}
 .bars i{height:6px;border-radius:3px;background:var(--line);overflow:hidden} .bars b{display:block;height:100%;background:var(--c)}
-.oldtime{--c:var(--claret)} .scottish{--c:var(--pine)} .quebec{--c:var(--sun)} .other{--c:var(--muted)}
+.buddies{--c:var(--claret)} .columbia{--c:var(--sun)} .scottish{--c:var(--pine)} .quebec{--c:var(--blue)} .irish{--c:var(--leaf)} .other{--c:var(--muted)}
 
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 18px 16px;box-shadow:0 2px 14px rgba(0,0,0,.06)}
 .kind{display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;color:var(--c)}
@@ -119,21 +120,21 @@ details{margin-top:14px} summary{cursor:pointer;padding:6px 0;color:var(--pine)}
 <p class="sr" id="live" aria-live="polite"></p>
 
 <script type="module">
-// The mixtape (F15 in ROADMAP.md): 100 tunes, and Nate's choice of recording for each. What's on it and which recording
+// The mixtape (F15 in ROADMAP.md): six lists of tunes, and Nate's choice of recording for each. What's on it and which recording
 // plays next is decided in mixtape.js; this file draws it and runs the players.
-import { SIDES, SIDE_NAME, MAX_KEEPS, playlists, standing, dealSet, clock, homeSide, playedWords } from "/fiddle/mixtape.js";
+import { SIDES, SIDE_NAME, MAX_KEEPS, playlists, standing, dealSet, clock, homeSide, heardWithBuddies, playedWords } from "/fiddle/mixtape.js";
 
 const API = "/fiddle/api/";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
-const SET = 5;
+const SET = SIDES.length;
 const WISHES = ["Slower", "Faster, more danceable", "Solo fiddle", "Older source player", "With a band", "By a player I like"];
 
 const store = { get(k, d){ try { return JSON.parse(localStorage.getItem("mixtape:" + k)) ?? d; } catch (e) { return d; } },
   set(k, v){ try { localStorage.setItem("mixtape:" + k, JSON.stringify(v)); } catch (e) {} } };
-const LISTS = { hundred:"The hundred", started:"Started", both:"Both" };
-let which = store.get("which", "hundred"), sayNames = store.get("names", false); if (!LISTS[which]) which = "hundred";
-let data, mix, asked = new Set(), types = new Map(), lists, view = "pick";
+const LISTS = { fresh:"Not started", started:"Started", both:"Both" };
+let which = store.get("which", "fresh"), sayNames = store.get("names", false); if (!LISTS[which]) which = "fresh";
+let data, mix, asked = new Set(), heard = new Map(), types = new Map(), lists, view = "pick";
 let set = [], at = 0, skips = new Set(), only = "", session = false;      // the sitting in progress
 let tune = null, rec = null, adding = false, stamps = {}, panel = "", busy = false;
 let tape = null;                                                                       // what "play" is playing: { list, i }
@@ -162,17 +163,18 @@ async function load(){
   mix = await api("GET", "mixtape");
   types = new Map((data.research || []).map(r => [r.tune_id, r.type]));
   asked = new Set((data.requests || []).map(r => r.tune_id));
+  heard = heardWithBuddies(data);
   sort();
   return true;
 }
-function sort(){ lists = playlists(data.tunes, { popularity: data.popularity, rows: mix.rows, picks: mix.picks, asked }); }
-// The playlist he's working on, as four sides.
-const sides = (w = which) => w === "hundred" ? lists.on : w === "started" ? lists.started : Object.fromEntries(SIDES.map(s => [s, [...lists.on[s], ...lists.started[s]]]));
+function sort(){ lists = playlists(data.tunes, { popularity: data.popularity, rows: mix.rows, picks: mix.picks, asked, heard }); }
+// The playlist he's working on, side by side.
+const sides = (w = which) => w === "fresh" ? lists.on : w === "started" ? lists.started : Object.fromEntries(SIDES.map(s => [s, [...lists.on[s], ...lists.started[s]]]));
 
 const T = id => data.tunes.find(t => t.id === id);
 const rowOf = id => mix.rows.find(r => r.tune_id === id) || { state:"", side:"", say:"", dig:"" };
 // Where a tune sits. A starred tune can be on "Everything else" whatever its tradition.
-const side = t => SIDES.find(s => lists.on[s].includes(t) || lists.started[s].includes(t)) || rowOf(t.id).side || homeSide(t, pop(t));
+const side = t => SIDES.find(s => lists.on[s].includes(t) || lists.started[s].includes(t)) || rowOf(t.id).side || homeSide(t, pop(t), heard.get(t.id));
 const pop = t => (data.popularity || {})[t.id] || {};
 const stand = t => standing(t, data, mix.picks);
 const keeps = t => mix.picks.filter(p => p.tune_id === t.id && p.verdict === "keep");
@@ -255,7 +257,7 @@ function tick(){ const e = $("now"); if (e){ const s = player.time(); if (s !== 
 
 function begin(){
   session = true; at = 0; tape = null;
-  set = dealSet(sides(), settled(), { n: SET, skip: skips, only, start: keepCount() % 4 });
+  set = dealSet(sides(), settled(), { n: SET, skip: skips, only, start: keepCount() % SIDES.length });
   if (!set.length && skips.size){ skips.clear(); set = dealSet(sides(), settled(), { n: SET, only }); }
   show(set[0] || null);
 }
@@ -335,7 +337,7 @@ const WHERE = { drive:"Your Drive", youtube:"YouTube" };
 function recLine(r){ return `${esc(r.who || "Player not noted")}${r.kind !== "drive" ? ` \u00b7 ${WHERE[r.kind] || esc(new URL(r.url).hostname.replace(/^www\./, ""))}` : ""}`; }
 
 // Why it's on the list, in a few words.
-const whyHere = t => { const w = playedWords(pop(t)), s = w && w[0].toUpperCase() + w.slice(1); return [asked.has(t.id) ? "Someone asked you to learn it" : "", s].filter(Boolean).join(". "); };
+const whyHere = t => { const w = playedWords(pop(t), heard.get(t.id)), s = w && w[0].toUpperCase() + w.slice(1); return [asked.has(t.id) ? "Someone asked you to learn it" : "", s].filter(Boolean).join(". "); };
 
 function pickHtml(){
   if (!tune) return session ? setDone() : home();
@@ -373,7 +375,7 @@ function home(){
   const k = keepCount(), left = all().filter(t => !settled().has(t.id)).length;
   return `<div class="card"><p class="name" style="font-size:26px">${k ? `${k} on the tape, ${left} to go` : which === "started" ? "The tunes you\u2019ve started" : "Pick a recording for each tune"}</p>
     <p>I play you my best guess for a tune. Keep as many of its recordings as you like (up to ${MAX_KEEPS}), then go on to the next tune. ${SET} tunes makes a set, then you can play back what you picked.</p>
-    <div class="chips" role="group" aria-label="Which side">${[["", "All four sides"], ...SIDES.map(s => [s, SIDE_NAME[s]])].map(([v, l]) => `<button type="button" data-only="${v}" aria-pressed="${v === only}">${l}</button>`).join("")}</div>
+    <div class="chips" role="group" aria-label="Which side">${[["", "All of them"], ...SIDES.map(s => [s, SIDE_NAME[s]])].map(([v, l]) => `<button type="button" data-only="${v}" aria-pressed="${v === only}">${l}</button>`).join("")}</div>
     <button type="button" class="primary" data-act="begin" style="width:100%;min-height:54px;font-size:16px" ${left ? "" : "disabled"}>${left ? "Play me a set" : "Every tune is settled"}</button></div>`;
 }
 const setKept = () => set.filter(t => keeps(t).length);
@@ -424,13 +426,15 @@ const speaker = { el: new Audio(), done: null,
 const namesHtml = () => `<label class="switch"><input type="checkbox" id="names" ${sayNames ? "checked" : ""}> Say each tune\u2019s name and key before and after it</label>`;
 function tapeHtml(){
   const k = keepCount(), L = sides(), out = mix.rows.filter(r => r.state === "out").map(r => T(r.tune_id)).filter(Boolean);
-  const about = { oldtime:"The tunes played most at the Columbia City Jam, with the Old Time Buddies list counting as well.",
+  const about = { buddies:"Heard at an Old Time Buddies jam or on its tune list. Ones with the most of both come first.",
+    columbia:"The tunes played most at the Columbia City Jam, leaving out any already under Old Time Buddies.",
     scottish:"Tunes on the NW Scottish Fiddlers list. It has no play counts, so ones also played elsewhere lead, then starred and widely played ones.",
-    quebec:"The tunes played most at the PNW Qu\u00e9b\u00e9cois session.", other:"Tunes you starred or were asked to learn that aren\u2019t played much here, then the most-played Irish and other tunes." };
-  return `${k ? `<button type="button" class="primary" data-act="playall" style="width:100%;min-height:50px">Play ${which === "both" ? "both lists" : which === "started" ? "the tunes you\u2019ve started" : "the hundred"}, ${k} so far</button>${namesHtml()}${tape ? nowHtml() : ""}` : `<p class="muted">Nothing chosen here yet. Tap a tune to choose its recording.</p>`}
-    ${SIDES.map(s => `<h2>${SIDE_NAME[s]}</h2>${which === "hundred" ? `<p class="muted">${about[s]}</p>` : ""}<ul class="list ${s}">${L[s].map(t => { const ks = stand(t).keeps, d = rowOf(t.id).dig;
+    quebec:"The tunes played most at the PNW Qu\u00e9b\u00e9cois session.", irish:"The tunes played most at the Couth Buzzard session.",
+    other:"Tunes you starred or were asked to learn that aren\u2019t on a list above, then the most popular of the rest." };
+  return `${k ? `<button type="button" class="primary" data-act="playall" style="width:100%;min-height:50px">Play ${which === "both" ? "both lists" : which === "started" ? "the tunes you\u2019ve started" : "the ones you haven\u2019t started"}, ${k} so far</button>${namesHtml()}${tape ? nowHtml() : ""}` : `<p class="muted">Nothing chosen here yet. Tap a tune to choose its recording.</p>`}
+    ${SIDES.map(s => `<h2>${SIDE_NAME[s]}</h2>${which === "fresh" ? `<p class="muted">${about[s]}</p>` : ""}<ul class="list ${s}">${L[s].map(t => { const ks = stand(t).keeps, d = rowOf(t.id).dig;
       return `<li class="${tape && tape.list[tape.i].t === t ? "playing" : ""}"><span class="dot ${ks.length ? "on" : ""}"></span><button type="button" class="tune" data-tune="${t.id}"><div><span class="t">${esc(t.name)}</span><small>${ks.length ? ks.map(x => x.rec ? esc(x.rec.kind === "drive" ? x.rec.label : x.rec.who || x.rec.label) : "recording is gone").join("; ") : d ? "looking for more recordings" : esc(whyHere(t) || (t.high_interest ? "starred" : "not chosen"))}</small></div></button></li>`; }).join("") || `<li class="muted">None.</li>`}</ul>
-      ${which === "hundred" && lists.bench[s].length ? `<details><summary>Add a tune to this side</summary><ul class="list">${lists.bench[s].slice(0, 60).map(t => `<li><div>${esc(t.name)}<small>${esc(whyHere(t))}</small></div><button type="button" data-in="${t.id}">Add</button></li>`).join("")}</ul></details>` : ""}`).join("")}
+      ${which === "fresh" && lists.bench[s].length ? `<details><summary>Add a tune to this side</summary><ul class="list">${lists.bench[s].slice(0, 60).map(t => `<li><div>${esc(t.name)}<small>${esc(whyHere(t))}</small></div><button type="button" data-in="${t.id}">Add</button></li>`).join("")}</ul></details>` : ""}`).join("")}
     ${out.length ? `<h2>Taken off</h2><ul class="list">${out.map(t => `<li><div>${esc(t.name)}</div><button type="button" data-back="${t.id}">Put back</button></li>`).join("")}</ul>` : ""}`;
 }
 

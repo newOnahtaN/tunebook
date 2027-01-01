@@ -1,63 +1,94 @@
 // The mixtape (/fiddle/mixtape): which tunes are on its two playlists, and which recording to play him next for each.
 // Pure functions, so they can be tested and shared with the worker.
 
-export const SIDES = ["oldtime", "scottish", "quebec", "other"];
-export const SIDE_NAME = { oldtime:"Old-time", scottish:"Scottish", quebec:"Qu\u00e9b\u00e9cois", other:"Everything else" };
+export const SIDES = ["buddies", "columbia", "scottish", "quebec", "irish", "other"];
+export const SIDE_NAME = { buddies:"Old Time Buddies", columbia:"Columbia City Old Time Jam", scottish:"Scottish", quebec:"Qu\u00e9b\u00e9cois",
+  irish:"Irish Tunes (Couth Buzzard)", other:"Everything else" };
 export const PER_SIDE = 25;
 export const MAX_KEEPS = 3;
 
-const SIDE = { "Old-time":"oldtime", "Scottish":"scottish", "Shetland":"scottish", "Cape Breton":"scottish", "Orkney":"scottish",
-  "Qu\u00e9b\u00e9cois":"quebec", "Gasp\u00e9":"quebec" };
-export const sideOf = t => SIDE[t.genre] || "other";
+const SIDE = { "Scottish":"scottish", "Shetland":"scottish", "Cape Breton":"scottish", "Orkney":"scottish",
+  "Qu\u00e9b\u00e9cois":"quebec", "Gasp\u00e9":"quebec", "Irish":"irish", "Donegal":"irish", "Sliabh Luachra":"irish" };
 
-// How much a tune gets played around here, 0 to 1 and a bit. Session play counts come first. Being on a club's list
-// without a count (NW Scottish Fiddlers, Old Time Buddies) is worth a middling count, and both together a little more.
-// p is the tune's entry in the popularity data: { score, local, lists: { columbia: 44, nwsf: 1, ... } }
+// p is a tune's entry in the popularity data: { score, local, lists: { columbia: 44, nwsf: 1, ... } }. local is how much it's
+// played around here, 0 to 1. NW Scottish Fiddlers and Old Time Buddies are lists without counts. An Old Time Buddies
+// tune can also have been heard there (see heardWithBuddies).
 const CLUBS = ["nwsf", "otb"];
 export const LIST_NAME = { columbia:"Columbia City Jam", quebecois:"PNW Qu\u00e9b\u00e9cois session", couth:"Couth Buzzard session", nwsf:"NW Scottish Fiddlers", otb:"Old Time Buddies" };
-export function playedHere(p){
-  const local = (p && p.local) || 0, club = CLUBS.some(c => p && p.lists && p.lists[c]);
-  return Math.max(local, club ? .5 : 0) + (club && local ? .1 : 0);
+const count = (p, k) => (p && p.lists && p.lists[k]) || 0;
+
+// How many Old Time Buddies meetings each tune was logged at: Map of tune id to count. data is what GET /fiddle/api/data returns.
+// Those occasions have keys like "ritz-2026-10-15", after the jam's host.
+export function heardWithBuddies(data){
+  const days = new Set((data.occasions || []).filter(o => String(o.key).startsWith("ritz-")).map(o => o.id)), at = new Map();
+  for (const h of data.hearings || []) if (h.tune_id && days.has(h.occasion_id)) at.set(h.tune_id, (at.get(h.tune_id) || new Set()).add(h.occasion_id));
+  return new Map([...at].map(([id, s]) => [id, s.size]));
 }
-// "44 nights at the Columbia City Jam; on the Old Time Buddies list"
-export function playedWords(p){
+
+const times = n => `${n} time${n === 1 ? "" : "s"}`;
+// "heard 2 times at Old Time Buddies; played 44 times at Columbia City Jam; on the NW Scottish Fiddlers list"
+export function playedWords(p, heard = 0){
   const l = (p && p.lists) || {};
-  return [...Object.keys(LIST_NAME).filter(k => l[k] && !CLUBS.includes(k)).sort((a, b) => l[b] - l[a]).map(k => `played ${l[k]} time${l[k] === 1 ? "" : "s"} at ${LIST_NAME[k]}`),
-    ...CLUBS.filter(k => l[k]).map(k => `on the ${LIST_NAME[k]} list`)].join("; ");
+  return [heard ? `heard ${times(heard)} at ${LIST_NAME.otb}` : "",
+    ...Object.keys(LIST_NAME).filter(k => l[k] && !CLUBS.includes(k)).sort((a, b) => l[b] - l[a]).map(k => `played ${times(l[k])} at ${LIST_NAME[k]}`),
+    ...[...CLUBS].reverse().filter(k => l[k]).map(k => `on the ${LIST_NAME[k]} list`)].filter(Boolean).join("; ");
 }
-// A tune from another tradition that the Québécois session plays (Acadian, Métis) belongs on that side.
-export const homeSide = (t, p) => SIDE[t.genre] || (p && p.lists && p.lists.quebecois ? "quebec" : "other");
+
+// Each tune belongs to one side. Old Time Buddies comes first, whatever the tradition, because it matters most to him.
+// Then the tune's own tradition, and for a tune from elsewhere (M\u00e9tis, a waltz) the session that plays it most.
+export function homeSide(t, p, heard = 0){
+  if (heard || count(p, "otb")) return "buddies";
+  if (SIDE[t.genre]) return SIDE[t.genre];
+  if (/^(Old-time|Bluegrass)$/.test(t.genre)) return count(p, "columbia") ? "columbia" : "other";
+  const top = [["columbia", "columbia"], ["quebecois", "quebec"], ["couth", "irish"]].sort((a, b) => count(p, b[0]) - count(p, a[0]))[0];
+  return count(p, top[0]) ? top[1] : "other";
+}
 
 // The two lists. They never share a tune:
 //   started  every tune he has begun (memorized, learning, or played and let go), however many that is.
-//   on       100 tunes he hasn't begun, 25 a side. Old-time, Scottish and Québécois hold what gets played most around
-//            here. "Everything else" holds the tunes he starred or was asked to learn that didn't get in that way,
-//            whatever their tradition; then the most-played tunes of other traditions fill it up.
-// Ties go to starred tunes, then wider popularity. A tune with a kept recording always has its place.
-// rows: [{ tune_id, state: "out"|"in"|"", side }]; picks: [{ tune_id, src, verdict }]; asked: Set of tune ids.
-export function playlists(tunes, { popularity = {}, rows = [], picks = [], asked = new Set() } = {}){
+//   on       up to 25 a side of tunes he hasn't begun, ordered by what other people around here play.
+// "Everything else" holds the tunes he starred or was asked to learn that didn't make another side, whatever their
+// tradition; then the most popular tunes that are left fill it up. A tune with a kept recording always has its place.
+// rows: [{ tune_id, state: "out"|"in"|"", side }]; picks: [{ tune_id, src, verdict }]; asked: Set of tune ids;
+// heard: what heardWithBuddies returns.
+export function playlists(tunes, { popularity = {}, rows = [], picks = [], asked = new Set(), heard = new Map() } = {}){
   const own = new Map(rows.map(r => [r.tune_id, r])), kept = new Set(picks.filter(p => p.verdict === "keep").map(p => p.tune_id));
-  const row = t => own.get(t.id) || {}, pop = t => popularity[t.id] || {};
+  const row = t => own.get(t.id) || {}, pop = t => popularity[t.id] || {}, met = t => heard.get(t.id) || 0;
   const firm = t => kept.has(t.id) || row(t).state === "in";
   const keen = t => t.high_interest === 1 || asked.has(t.id);
-  const order = (a, b) => firm(b) - firm(a) || playedHere(pop(b)) - playedHere(pop(a)) || keen(b) - keen(a)
-    || (pop(b).score || 0) - (pop(a).score || 0) || a.name.localeCompare(b.name);
+  const local = t => pop(t).local || 0, plays = k => t => count(pop(t), k);
+  // Each side's order: the first of these that tells two tunes apart decides.
+  const BY = {
+    buddies: [t => met(t) + (plays("otb")(t) ? 1 : 0), keen, plays("columbia")],
+    columbia: [local, plays("columbia")],
+    scottish: [t => plays("nwsf")(t) ? 1 : 0, local],
+    quebec: [plays("quebecois")],
+    irish: [plays("couth")],
+    other: [],
+  };
+  const order = s => (a, b) => { for (const f of [...BY[s], keen, t => pop(t).score || 0]){ const d = f(b) - f(a); if (d) return d; } return a.name.localeCompare(b.name); };
   const empty = () => Object.fromEntries(SIDES.map(s => [s, []]));
   const on = empty(), bench = empty(), started = empty(), names = new Set();
-  const live = tunes.filter(t => row(t).state !== "out"), side = t => row(t).side || homeSide(t, pop(t));
-  for (const t of live.filter(t => t.status !== 2).sort((a, b) => keen(b) - keen(a) || (pop(b).score || 0) - (pop(a).score || 0) || a.name.localeCompare(b.name))) started[side(t)].push(t);
-  for (const s of SIDES) for (const t of started[s]) names.add(t.name.toLowerCase());
+  const live = tunes.filter(t => row(t).state !== "out"), side = t => row(t).side || homeSide(t, pop(t), met(t));
+  for (const t of live.filter(t => t.status !== 2).sort(order("other"))){ started[side(t)].push(t); names.add(t.name.toLowerCase()); }
   // A tune that's in the book twice takes one place: the entry he kept a recording for, starred or was asked about.
   const fresh = [];
-  for (const t of live.filter(t => t.status === 2).sort((a, b) => firm(b) - firm(a) || keen(b) - keen(a) || order(a, b))){
+  for (const t of live.filter(t => t.status === 2).sort((a, b) => firm(b) - firm(a) || order("other")(a, b))){
     const n = t.name.toLowerCase();
     if (names.has(n) && !firm(t)) bench[side(t)].push(t); else { names.add(n); fresh.push(t); }
   }
-  const fill = (s, pool) => { for (const t of pool) (on[s].length < PER_SIDE || firm(t) ? on : bench)[s].push(t); };
-  for (const s of SIDES.filter(s => s !== "other")) fill(s, fresh.filter(t => side(t) === s).sort(order));
-  const missed = SIDES.filter(s => s !== "other").flatMap(s => bench[s]).filter(t => keen(t) && !row(t).side);
-  for (const s of SIDES) bench[s] = bench[s].filter(t => !missed.includes(t));
-  fill("other", [...missed, ...fresh.filter(t => side(t) === "other")].sort((a, b) => firm(b) - firm(a) || keen(b) - keen(a) || order(a, b)));
+  // Tunes that are sure of a place hold one of the 25 without jumping the order.
+  const fill = (s, pool) => {
+    pool.sort(order(s));
+    let room = PER_SIDE - pool.filter(firm).length;
+    for (const t of pool) (firm(t) || room-- > 0 ? on : bench)[s].push(t);
+  };
+  const main = SIDES.filter(s => s !== "other");
+  for (const s of main) fill(s, fresh.filter(t => side(t) === s));
+  const over = main.flatMap(s => bench[s]).filter(t => fresh.includes(t) && !row(t).side);
+  fill("other", [...over, ...fresh.filter(t => side(t) === "other")]);
+  for (const s of main) bench[s] = bench[s].filter(t => !on.other.includes(t));
+  bench.other = bench.other.filter(t => side(t) === "other");
   return { on, bench, started };
 }
 
@@ -121,10 +152,10 @@ export function standing(t, data, picks){
   return { all, keeps, next: all.find(c => !by.has(c.src)) || null, left: all.filter(c => !by.has(c.src)).length };
 }
 
-// The tunes for one sitting: n undecided ones, taking turns between the four sides so no stretch is all reels in D.
+// The tunes for one sitting: n undecided ones, taking turns between the sides so no stretch is all reels in D.
 // lists: { side: [tune, ...] }.
 // skip: tunes passed over in this sitting. only: one side, if he chose one. dug: tunes waiting on Claude to look for more.
-export function dealSet(lists, decided, { n = 5, skip = new Set(), only = "", start = 0 } = {}){
+export function dealSet(lists, decided, { n = 6, skip = new Set(), only = "", start = 0 } = {}){
   const piles = (only ? [only] : SIDES.map((_, i) => SIDES[(i + start) % SIDES.length]))
     .map(s => lists[s].filter(t => !decided.has(t.id) && !skip.has(t.id)));
   const out = [];
