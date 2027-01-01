@@ -154,6 +154,11 @@ def join(tune, out, tags, voice=None, cover=None):
         run('ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', tune, *enc)
 
 
+def small(wav, out):
+    """A spoken name on its own, small enough to keep in the site's database."""
+    run('ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', wav, '-ac', 1, '-ar', 24000, '-c:a', 'aac', '-b:a', '48k', '-movflags', '+faststart', out)
+
+
 def filename(pos, name, version=''):
     s = unicodedata.normalize('NFC', name)
     s = re.sub(r'[\\/:*?"<>|]', '-', s).strip(' .')

@@ -1,7 +1,8 @@
 """The mixtape job (.github/workflows/mixtape.yml). Asks the site what to do, does it, and sends the results back:
   1. listens to recordings it hasn't met and notes where the playing starts and stops;
   2. cuts each kept recording and makes its two files, one with the name and key spoken before and after;
-  3. has the site trash files for recordings that were taken off.
+  3. says the name and key of each tune for the playlists that play on the page;
+  4. has the site trash files for recordings that were taken off.
 Try one file locally: python make.py sample in.m4a out.m4a "Tune name" "A mix" [start end]"""
 import base64, json, os, pathlib, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
@@ -39,13 +40,17 @@ def site(method, path, data=None, headers=None):
         'authorization': 'Bearer ' + token(), 'user-agent': 'tunebook-mixtape', **(headers or {})}))
 
 
+def b64(s):
+    return base64.urlsafe_b64encode(s.encode()).decode().rstrip('=')
+
+
 def fetch(url, out):
     out.write_bytes(http('GET', url, headers={'user-agent': 'tunebook-mixtape'}))
 
 
 def main():
     plan = site('GET', 'job/mixtape')
-    print(f"{len(plan['listen'])} new recording(s) to listen to, {len(plan['make'])} of {plan['total']} file(s) to make, {plan['stale']} to tidy away")
+    print(f"{len(plan['listen'])} new recording(s) to listen to, {len(plan['make'])} of {plan['total']} file(s) to make, {len(plan['names'])} name(s) to say, {plan['stale']} to tidy away")
     failed = 0
     with tempfile.TemporaryDirectory() as d:
         tmp = pathlib.Path(d)
@@ -88,11 +93,22 @@ def main():
                 audio.join(wav, out, {'title': i['title'] + (f" ({i['n']})" if i['n'] > 1 else ''), 'genre': i['side'], 'album': 'Mixtape' + (' (with names)' if spoken else ''),
                                       'artist': 'Nate\u2019s recordings', 'comment': f"Key: {i['key']}"}, spoken)
                 r = site('POST', f"job/mixtape/file/{i['tune_id']}/{i['src']}/{i['version']}", out.read_bytes(), {'content-type': 'audio/mp4',
-                         'x-mix-hash': base64.urlsafe_b64encode(i['hash'].encode()).decode().rstrip('='), 'x-mix-seconds': f'{length:.1f}'})
+                         'x-mix-hash': b64(i['hash']), 'x-mix-seconds': f'{length:.1f}'})
                 print('made' if r.get('ok') else 'skipped (changed meanwhile)', i['version'])
             except Exception as e:
                 failed += 1
                 print(f'::warning::Could not make one file: {e}')
+        for n in plan['names']:
+            if time.time() - began > BUDGET:
+                break
+            try:
+                voice = voice or audio.Voice(str(MODELS / 'kokoro.onnx'), str(MODELS / 'voices.bin'), VOICE)
+                voice.say(n['title'], n['key'], tmp / 'name.wav', french=n['french'], say_as=n['say'])
+                audio.small(tmp / 'name.wav', tmp / 'name.m4a')
+                site('POST', f"job/mixtape/name/{n['tune_id']}", (tmp / 'name.m4a').read_bytes(), {'content-type': 'audio/mp4', 'x-mix-hash': b64(n['hash'])})
+            except Exception as e:
+                failed += 1
+                print(f'::warning::Could not make one spoken name: {e}')
     while plan['stale'] and site('POST', 'job/mixtape/tidy')['left']:
         pass
     return 1 if failed else 0
