@@ -177,13 +177,13 @@ export function dealSet(lists, decided, { n = 6, skip = new Set(), only = "", st
 
 // ---------------------------------------------------------------- what kind of tune
 
-// "contra jig", "old-time hoedown", "Swedish waltz". t.genre is the tradition, unless it's only a dance or where he learned
+// "contra jig", "old-time breakdown", "Swedish waltz". t.genre is the tradition, unless it's only a dance or where he learned
 // it ("Waltz", "Camp composition"); then the first real tradition in the research does. An old-time reel and breakdown are
-// the same thing, and he calls it a hoedown.
+// the same thing, and he wants "breakdown", the usual word for it.
 const NOT_A_TRADITION = ["Waltz", "Camp composition"];
 export function kindWords(genre, genres, type){
   const all = [genre, ...String(genres || "").split(/,\s*/)].filter(g => g && !NOT_A_TRADITION.includes(g));
-  const g = all[0] || "", k = g === "Old-time" && /^(reel|breakdown)$/.test(type) ? "hoedown" : type || "tune";
+  const g = all[0] || "", k = g === "Old-time" && /^(reel|breakdown)$/.test(type) ? "breakdown" : type || "tune";
   return `${/^(Old-time|Contra|Bluegrass)$/.test(g) ? g.toLowerCase() : g} ${k}`.trim();
 }
 
