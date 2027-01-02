@@ -207,11 +207,11 @@ const player = { kind:"", el:null, yt:null, end:null, onEnd:null, timer:null, n:
   async play(r, t0, t1, onEnd){
     const n = ++this.n, stage = $("stage");
     this.end = t1; this.onEnd = onEnd; clearInterval(this.timer);
-    if (r.kind === "drive"){
+    if (r.kind === "drive" || r.kind === "audio"){
       this.drop("drive");
       if (!this.el){ this.el = document.createElement("audio"); this.el.controls = true; stage.replaceChildren(this.el);
         this.el.onended = () => this.finish(); this.el.onerror = () => toast("Couldn\u2019t play that recording."); }
-      this.el.src = `${API}media/${r.media.id}/${data.mediaToken}/${encodeURIComponent(r.media.name)}#t=${t0}`;
+      this.el.src = `${r.media ? `${API}media/${r.media.id}/${data.mediaToken}/${encodeURIComponent(r.media.name)}` : r.url}#t=${t0}`;
       this.el.currentTime = t0;
       this.el.play().catch(() => {});
     } else if (r.kind === "youtube"){

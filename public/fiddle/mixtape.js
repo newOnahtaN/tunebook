@@ -131,7 +131,7 @@ export function flagsOf(title, category){
 }
 
 // Every recording of a tune, best bet first. data is what GET /fiddle/api/data returns.
-// Each: { src: "m:<media id>" | "r:<ref id>", label, who, kind: "drive"|"youtube"|"link", lesson, medley, score, ... }
+// Each: { src: "m:<media id>" | "r:<ref id>", label, who, kind: "drive"|"youtube"|"audio" (a sound file on another site)|"link", lesson, medley, score, ... }
 export function candidates(t, data){
   const media = new Map((data.media || []).map(m => [m.id, m])), out = [], seen = new Set();
   const mine = (data.links || []).filter(l => l[1] === t.id).map(l => media.get(l[0])).filter(m => m && !m.ignored);
@@ -150,11 +150,12 @@ export function candidates(t, data){
     const yt = youtubeId(r.url), key = yt || r.url;
     if (seen.has(key)) continue;
     seen.add(key);
+    const sound = /^https:.*\.(m4a|mp3|ogg|opus|wav)([?#]|$)/i.test(r.url);
     const who = plain(`${r.performer} ${r.title}`), f = flagsOf(r.title, r.category);
     const tier = has(FIRST, who) ? 85 : r.origin === "mine" ? 78 : has(CIRCLE, who) ? 70 : has(CHANNELS, who) ? 62
       : ({ source: 48, style: 50, band: 34, teaching: 30 })[r.category] ?? 32;
-    out.push({ src: "r:" + r.id, kind: yt ? "youtube" : "link", yt, at: yt ? youtubeStart(r.url) : 0, url: r.url, label: r.title || r.url,
-      who: r.performer || "", ...f, score: tier + (t.top_media === "ref:" + r.id ? 12 : 0) - (f.lesson ? 22 : 0) - (f.medley ? 28 : 0) - (yt ? 0 : 20) });
+    out.push({ src: "r:" + r.id, kind: yt ? "youtube" : sound ? "audio" : "link", yt, at: yt ? youtubeStart(r.url) : 0, url: r.url, label: r.title || r.url,
+      who: r.performer || "", ...f, score: tier + (t.top_media === "ref:" + r.id ? 12 : 0) - (f.lesson ? 22 : 0) - (f.medley ? 28 : 0) - (yt || sound ? 0 : 20) });
   }
   return out.sort((a, b) => b.score - a.score || a.src.localeCompare(b.src));
 }
