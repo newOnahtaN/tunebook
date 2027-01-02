@@ -55,6 +55,12 @@ test('every tune heard at Old Time Buddies is on the list, even past 25; tunes o
   assert.equal(playlists(tunes, { popularity, heard: met(10) }).on.buddies.length, 25);
 });
 
+test('a link to a sound file plays on the page; any other link opens its site', () => {
+  const r = (id, url) => ({ id, tune_id: 1, kind: 'recording', title: 'T' + id, performer: '', category: 'style', url, origin: 'mine' });
+  const all = candidates({ id: 1 }, { refs: [r(1, 'https://example.org/a.m4a'), r(2, 'https://example.org/page')] });
+  assert.deepEqual(all.map(c => [c.src, c.kind]), [['r:1', 'audio'], ['r:2', 'link']]);
+});
+
 test('hearings are counted by event', () => {
   const data = { occasions: [{ id: 1, key: 'ritz-2026-06-18' }, { id: 2, key: 'otb-2027-01-01' }, { id: 3, key: 'camp-2026' }, { id: 4, key: 'vom-2026' }],
     hearings: [{ occasion_id: 1, tune_id: 9 }, { occasion_id: 1, tune_id: 9 }, { occasion_id: 2, tune_id: 9 }, { occasion_id: 3, tune_id: 9 }, { occasion_id: 3, tune_id: 8 }, { occasion_id: 4, tune_id: 9 }, { occasion_id: 2, tune_id: null }] };
