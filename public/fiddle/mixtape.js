@@ -18,8 +18,8 @@ export const LIST_NAME = { columbia:"Columbia City Jam", quebecois:"PNW Qu\u00e9
 const count = (p, k) => (p && p.lists && p.lists[k]) || 0;
 
 // Where he's heard each tune: Map of tune id to { otb: 2, vom: 1 }, counted by event. data is what GET /fiddle/api/data
-// returns. Old Time Buddies meetings have keys like "ritz-2026-10-15", after the jam's host.
-const EVENTS = [["ritz-", "otb"], ["nw-scottish-fiddlers-", "nwsf"], ["vom-", "vom"], ["pan-celtic-", "celtic"]];
+// returns. Old Time Buddies meetings have keys like "otb-2027-01-01"; the 2026 ones start with "ritz-".
+const EVENTS = [["otb-", "otb"], ["ritz-", "otb"], ["nw-scottish-fiddlers-", "nwsf"], ["vom-", "vom"], ["pan-celtic-", "celtic"]];
 const EVENT_NAME = { otb:"Old Time Buddies", nwsf:"NW Scottish Fiddlers", vom:"Valley of the Moon", celtic:"the Pan Celtic session" };
 export function heardAt(data){
   const kind = new Map((data.occasions || []).map(o => [o.id, (EVENTS.find(e => String(o.key).startsWith(e[0])) || [])[1]])), seen = new Set(), at = new Map();
@@ -56,7 +56,8 @@ export function homeSide(t, p, heard = {}){
 
 // The two lists. They never share a tune:
 //   started  every tune he has begun (memorized, learning, or played and let go), however many that is.
-//   on       up to 25 a side of tunes he hasn't begun, ordered by what other people around here play.
+//   on       up to 25 a side of tunes he hasn't begun, ordered by what other people around here play. Every tune
+//            he has heard at Old Time Buddies is on, even when that makes more than 25.
 // "Everything else" holds the tunes he starred or was asked to learn that didn't make another side, whatever their
 // tradition; then the best-known tunes that are left, by how widely they're played everywhere (wide), fill it up. A tune with a kept recording always has its place.
 // rows: [{ tune_id, state: "out"|"in"|"", side }]; picks: [{ tune_id, src, verdict }]; asked: Set of tune ids;
@@ -91,9 +92,10 @@ export function playlists(tunes, { popularity = {}, rows = [], picks = [], asked
   }
   // Tunes that are sure of a place hold one of the 25 without jumping the order.
   const fill = (s, pool) => {
+    const sure = t => firm(t) || (s === "buddies" && met(t).otb > 0);
     pool.sort(order(s));
-    let room = PER_SIDE - pool.filter(firm).length;
-    for (const t of pool) (firm(t) || room-- > 0 ? on : bench)[s].push(t);
+    let room = PER_SIDE - pool.filter(sure).length;
+    for (const t of pool) (sure(t) || room-- > 0 ? on : bench)[s].push(t);
   };
   const main = SIDES.filter(s => s !== "other");
   for (const s of main) fill(s, fresh.filter(t => side(t) === s));
