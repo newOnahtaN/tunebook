@@ -47,8 +47,16 @@ test('everything else stops at 25, and what is left over stays on its own side t
   assert.equal(bench.irish.length, 10); assert.equal(bench.other.length, 0);
 });
 
+test('every tune heard at Old Time Buddies is on the list, even past 25; tunes only on its list stop at 25', () => {
+  const tunes = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, genre: 'Old-time', status: 2, high_interest: 0, name: 'T' + (i + 1) }));
+  const popularity = Object.fromEntries(tunes.map(t => [t.id, { score: 5, lists: { otb: 1 } }]));
+  const met = n => new Map(tunes.slice(0, n).map(t => [t.id, { otb: 1 }]));
+  assert.equal(playlists(tunes, { popularity, heard: met(30) }).on.buddies.length, 30);
+  assert.equal(playlists(tunes, { popularity, heard: met(10) }).on.buddies.length, 25);
+});
+
 test('hearings are counted by event', () => {
-  const data = { occasions: [{ id: 1, key: 'ritz-2026-06-18' }, { id: 2, key: 'ritz-2026-10-15' }, { id: 3, key: 'camp-2026' }, { id: 4, key: 'vom-2026' }],
+  const data = { occasions: [{ id: 1, key: 'ritz-2026-06-18' }, { id: 2, key: 'otb-2027-01-01' }, { id: 3, key: 'camp-2026' }, { id: 4, key: 'vom-2026' }],
     hearings: [{ occasion_id: 1, tune_id: 9 }, { occasion_id: 1, tune_id: 9 }, { occasion_id: 2, tune_id: 9 }, { occasion_id: 3, tune_id: 9 }, { occasion_id: 3, tune_id: 8 }, { occasion_id: 4, tune_id: 9 }, { occasion_id: 2, tune_id: null }] };
   assert.deepEqual([...heardAt(data)], [[9, { otb: 2, vom: 1 }]]);
 });
