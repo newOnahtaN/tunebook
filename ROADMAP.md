@@ -668,7 +668,9 @@ suggest sessions when Nate travels.
 - 2027-01-02: Logged the Jan 1 Old Time Buddies jam (`otb-2027-01-01`; new meetings use the `otb-` prefix, since the host
   changes). Twelve tunes: five heard there before, two that were only on its list, and five new, added with research: 325 Road
   to Malvern, 326 British Field March, 327 The Squirrel Hunters, 328 The Fields Have Turned Brown, 329 Roses in Winter. The
-  mixtape's Old Time Buddies side now holds every tune heard there. Open: the jam's key for 327-329, and a recording for 329.
+  mixtape's Old Time Buddies side now holds every tune heard there. Roses in
+  Winter's recording is Nate's link to contratunes.org, the Seattle contra tune sessions led by Hayden Stern and Sarah Comer;
+  the mixtape now plays links to sound files on the page. Worth matching that site's other tunes. Open: the key for 327-328.
 - 2027-01-01: Mixtape: the voice also says the kind of tune, and the key in a phrase ("in the key of E major"; a bare "E" was
   heard as another letter). Checked the key and type of every tune on the list against session sheets, published settings and
   the camp tune packet: 30-odd keys corrected or filled in, 124 is Cedar Pass by Brittany Haas (was Cedar Paths), 127 and 128
